@@ -2,19 +2,21 @@
   "name": "my-project",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@11.9.0",
+  "packageManager": "pnpm@9.15.9",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
     "mobile": "pnpm --filter mobile start",
-    "mobile:android": "pnpm --filter mobile android",
+    "mobile:android": "pnpm --filter mobile start",
     "mobile:build": "pnpm --filter mobile build:android",
     "db:setup": "node scripts/setup-supabase.mjs",
     "db:reset-password": "node scripts/fix-admin.mjs"
   },
   "dependencies": {
+    "expo": "^52.0.0",
+    "expo-status-bar": "^2.0.0",
     "@base-ui/react": "^1.5.0",
     "@vercel/analytics": "1.6.1",
     "class-variance-authority": "^0.7.1",

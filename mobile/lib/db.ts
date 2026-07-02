@@ -104,8 +104,11 @@ export async function addEmployee(name: string, branchId: BranchId) {
   throwIf(error)
 }
 
-export async function updateEmployee(id: string, name: string) {
-  const { error } = await supabase.from("employees").update({ name }).eq("id", id)
+export async function updateEmployee(id: string, name: string, branchId: BranchId) {
+  const { error } = await supabase
+    .from("employees")
+    .update({ name, branch_id: branchId })
+    .eq("id", id)
   throwIf(error)
 }
 

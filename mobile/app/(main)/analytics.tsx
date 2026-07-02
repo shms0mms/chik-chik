@@ -1,18 +1,28 @@
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native"
+import { Ionicons } from "@expo/vector-icons"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { AppHeader } from "@/components/AppHeader"
-import { SimpleBarChart, SimpleBreakdownChart, SimpleDailyChart } from "@/components/charts"
+import { SimpleBreakdownChart } from "@/components/charts"
 import { useAuth } from "@/lib/auth"
 import { useStore } from "@/lib/store"
-import { formatMoney, isSameMonth, isTablet, monthLabel } from "@/lib/utils"
+import {
+  branchName,
+  formatMoney,
+  formatWeekRange,
+  getBusinessWeekStart,
+  isInBusinessWeek,
+  isTablet,
+  shiftBusinessWeek,
+} from "@/lib/utils"
 import { colors } from "@/lib/theme"
 
 export default function AnalyticsScreen() {
@@ -20,76 +30,40 @@ export default function AnalyticsScreen() {
   const store = useStore()
   const { width } = useWindowDimensions()
   const tablet = isTablet(width)
+  const [weekStart, setWeekStart] = useState(() => getBusinessWeekStart())
 
   const analytics = useMemo(() => {
-    const now = new Date()
-    const monthVisits = store.visits.filter((v) => isSameMonth(v.createdAt, now))
-    const monthRevenue = monthVisits.filter((v) => !v.free).reduce((s, v) => s + v.price, 0)
-    const monthFree = monthVisits.filter((v) => v.free).length
-    const monthPaid = monthVisits.filter((v) => !v.free).length
+    const weekVisits = store.visits.filter((v) => isInBusinessWeek(v.createdAt, weekStart))
+    const paidVisits = weekVisits.filter((v) => !v.free)
+    const weekRevenue = paidVisits.reduce((s, v) => s + v.price, 0)
+    const weekFree = weekVisits.filter((v) => v.free).length
 
-    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-    const dailyRevenue = Array.from({ length: daysInMonth }, (_, i) => {
-      const day = i + 1
-      return store.visits
-        .filter((v) => {
-          const d = new Date(v.createdAt)
-          return (
-            !v.free &&
-            d.getDate() === day &&
-            d.getMonth() === now.getMonth() &&
-            d.getFullYear() === now.getFullYear()
-          )
-        })
-        .reduce((s, v) => s + v.price, 0)
-    })
+    const byPayment = store.paymentMethods.map((p) => ({
+      name: p.name,
+      amount: paidVisits
+        .filter((v) => v.paymentMethodId === p.id)
+        .reduce((s, v) => s + v.price, 0),
+      count: paidVisits.filter((v) => v.paymentMethodId === p.id).length,
+    }))
 
-    const last6Months = Array.from({ length: 6 }, (_, i) => {
-      const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
-      const revenue = store.visits
-        .filter((v) => {
-          const vd = new Date(v.createdAt)
-          return !v.free && vd.getMonth() === d.getMonth() && vd.getFullYear() === d.getFullYear()
-        })
-        .reduce((s, v) => s + v.price, 0)
-      return { label: monthLabel(d.getFullYear(), d.getMonth()), revenue }
-    })
-
-    const byPayment = store.paymentMethods
-      .map((p) => ({
-        name: p.name,
-        amount: store.visits
-          .filter((v) => v.paymentMethodId === p.id && !v.free)
+    const byEmployee = store.employees
+      .map((e) => ({
+        name: e.name,
+        count: weekVisits.filter((v) => v.employeeId === e.id).length,
+        revenue: weekVisits
+          .filter((v) => v.employeeId === e.id && !v.free)
           .reduce((s, v) => s + v.price, 0),
       }))
-      .filter((p) => p.amount > 0)
-
-    const byEmployee = store.employees.map((e) => ({
-      name: e.name,
-      count: store.visits.filter((v) => v.employeeId === e.id).length,
-      revenue: store.visits
-        .filter((v) => v.employeeId === e.id && !v.free)
-        .reduce((s, v) => s + v.price, 0),
-    }))
+      .filter((e) => e.count > 0)
 
     const pieColors = ["#2d6a4f", "#40916c", "#52b788", "#74c69d", "#95d5b2", "#b7e4c7"]
 
-    return {
-      monthRevenue,
-      monthFree,
-      monthPaid,
-      dailyRevenue,
-      last6Months,
-      byPayment,
-      byEmployee,
-      pieColors,
-    }
-  }, [store.visits, store.paymentMethods, store.employees])
+    return { weekRevenue, weekFree, weekPaid: paidVisits.length, byPayment, byEmployee, pieColors }
+  }, [store.visits, store.paymentMethods, store.employees, weekStart])
 
   if (!branchId) return null
 
-  const monthName = new Date().toLocaleDateString("ru-RU", { month: "long", year: "numeric" })
-  const showDailyChart = analytics.dailyRevenue.some((v) => v > 0)
+  const isCurrentWeek = weekStart === getBusinessWeekStart()
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -102,38 +76,74 @@ export default function AnalyticsScreen() {
       ) : (
         <ScrollView contentContainerStyle={[styles.content, tablet && styles.contentTablet]}>
           <Text style={styles.pageTitle}>Аналитика</Text>
-          <Text style={styles.pageSubtitle}>{monthName}</Text>
+          <Text style={styles.branchLabel}>Филиал: {branchName(branchId)}</Text>
 
-          <View style={[styles.statsRow, tablet && styles.statsRowTablet]}>
-            <MiniStat label="Выручка за месяц" value={formatMoney(analytics.monthRevenue)} />
-            <MiniStat label="Платных стрижек" value={String(analytics.monthPaid)} />
-            <MiniStat label="Бесплатных" value={String(analytics.monthFree)} />
+          <View style={styles.weekPicker}>
+            <Pressable
+              style={styles.weekBtn}
+              onPress={() => setWeekStart((w) => shiftBusinessWeek(w, -1))}
+            >
+              <Ionicons name="chevron-back" size={20} color={colors.primary} />
+            </Pressable>
+            <View style={styles.weekInfo}>
+              <Text style={styles.weekTitle}>
+                {isCurrentWeek ? "Текущая неделя" : "Неделя"}
+              </Text>
+              <Text style={styles.weekRange}>{formatWeekRange(weekStart)}</Text>
+              <Text style={styles.weekHint}>сб – пт</Text>
+            </View>
+            <Pressable
+              style={[styles.weekBtn, isCurrentWeek && styles.weekBtnDisabled]}
+              onPress={() => setWeekStart((w) => shiftBusinessWeek(w, 1))}
+              disabled={isCurrentWeek}
+            >
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={isCurrentWeek ? colors.textMuted : colors.primary}
+              />
+            </Pressable>
           </View>
 
-          <ChartCard title="Выручка по месяцам">
-            <SimpleBarChart
-              items={analytics.last6Months.map((m) => ({ label: m.label, value: m.revenue }))}
-            />
+          <View style={[styles.statsRow, tablet && styles.statsRowTablet]}>
+            <MiniStat label="Выручка" value={formatMoney(analytics.weekRevenue)} />
+            <MiniStat label="Платных" value={String(analytics.weekPaid)} />
+            <MiniStat label="Бесплатных" value={String(analytics.weekFree)} />
+          </View>
+
+          <ChartCard title="Оплата по способам">
+            {store.paymentMethods.length === 0 ? (
+              <Text style={styles.muted}>Добавьте виды оплаты в «Управление»</Text>
+            ) : (
+              <>
+                {analytics.byPayment.map((p) => (
+                  <View key={p.name} style={styles.payRow}>
+                    <View style={styles.payInfo}>
+                      <Text style={styles.payName}>{p.name}</Text>
+                      <Text style={styles.muted}>{p.count} стрижек</Text>
+                    </View>
+                    <Text style={styles.payAmount}>{formatMoney(p.amount)}</Text>
+                  </View>
+                ))}
+                {analytics.byPayment.some((p) => p.amount > 0) ? (
+                  <View style={styles.chartWrap}>
+                    <SimpleBreakdownChart
+                      items={analytics.byPayment
+                        .filter((p) => p.amount > 0)
+                        .map((p) => ({ label: p.name, value: p.amount }))}
+                      palette={analytics.pieColors}
+                    />
+                  </View>
+                ) : (
+                  <Text style={[styles.muted, styles.emptyHint]}>За эту неделю нет оплат</Text>
+                )}
+              </>
+            )}
           </ChartCard>
 
-          {showDailyChart ? (
-            <ChartCard title="Выручка по дням (текущий месяц)">
-              <SimpleDailyChart values={analytics.dailyRevenue} />
-            </ChartCard>
-          ) : null}
-
-          {analytics.byPayment.length > 0 ? (
-            <ChartCard title="Оплата по способам">
-              <SimpleBreakdownChart
-                items={analytics.byPayment.map((p) => ({ label: p.name, value: p.amount }))}
-                palette={analytics.pieColors}
-              />
-            </ChartCard>
-          ) : null}
-
-          <ChartCard title="Мастера: выручка и стрижки">
+          <ChartCard title="Мастера за неделю">
             {analytics.byEmployee.length === 0 ? (
-              <Text style={styles.muted}>Нет данных</Text>
+              <Text style={styles.muted}>Нет стрижек за период</Text>
             ) : (
               analytics.byEmployee.map((e) => (
                 <View key={e.name} style={styles.empRow}>
@@ -176,7 +186,30 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 32, gap: 14 },
   contentTablet: { paddingHorizontal: 32, maxWidth: 900, alignSelf: "center", width: "100%" },
   pageTitle: { fontSize: 22, fontWeight: "700", color: colors.text },
-  pageSubtitle: { fontSize: 14, color: colors.textMuted, textTransform: "capitalize" },
+  branchLabel: { fontSize: 14, color: colors.primary, fontWeight: "600" },
+  weekPicker: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 8,
+  },
+  weekBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: colors.secondary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  weekBtnDisabled: { opacity: 0.4 },
+  weekInfo: { flex: 1, alignItems: "center" },
+  weekTitle: { fontSize: 13, fontWeight: "700", color: colors.text },
+  weekRange: { fontSize: 15, fontWeight: "600", color: colors.primary, marginTop: 2 },
+  weekHint: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
   statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   statsRowTablet: { gap: 14 },
   miniStat: {
@@ -199,6 +232,19 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   chartTitle: { fontSize: 14, fontWeight: "700", color: colors.text, marginBottom: 10 },
+  payRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  payInfo: { gap: 2 },
+  payName: { fontWeight: "600", color: colors.text, fontSize: 15 },
+  payAmount: { fontWeight: "700", color: colors.primary, fontSize: 16 },
+  chartWrap: { marginTop: 12 },
+  emptyHint: { marginTop: 8, textAlign: "center" },
   empRow: {
     flexDirection: "row",
     alignItems: "center",

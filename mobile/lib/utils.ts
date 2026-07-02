@@ -65,3 +65,50 @@ export function monthLabel(year: number, month: number) {
 export function isTablet(width: number) {
   return width >= 768
 }
+
+/** Суббота 00:00 — начало рабочей недели (сб–пт). */
+export function getBusinessWeekStart(ref = new Date()) {
+  const d = new Date(ref)
+  d.setHours(0, 0, 0, 0)
+  const daysSinceSaturday = (d.getDay() + 1) % 7
+  d.setDate(d.getDate() - daysSinceSaturday)
+  return d.getTime()
+}
+
+export function getBusinessWeekEnd(weekStartMs: number) {
+  const end = new Date(weekStartMs)
+  end.setDate(end.getDate() + 6)
+  end.setHours(23, 59, 59, 999)
+  return end.getTime()
+}
+
+export function isInBusinessWeek(ts: number, weekStartMs: number) {
+  const end = getBusinessWeekEnd(weekStartMs)
+  return ts >= weekStartMs && ts <= end
+}
+
+export function formatWeekRange(weekStartMs: number) {
+  const start = new Date(weekStartMs)
+  const end = new Date(getBusinessWeekEnd(weekStartMs))
+  const fmt = (d: Date) =>
+    d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" })
+  return `${fmt(start)} – ${fmt(end)}`
+}
+
+export function listBusinessWeeks(count: number, from = new Date()) {
+  let start = getBusinessWeekStart(from)
+  const weeks: { start: number; label: string }[] = []
+  for (let i = 0; i < count; i++) {
+    weeks.push({ start, label: formatWeekRange(start) })
+    const prev = new Date(start)
+    prev.setDate(prev.getDate() - 7)
+    start = prev.getTime()
+  }
+  return weeks
+}
+
+export function shiftBusinessWeek(weekStartMs: number, deltaWeeks: number) {
+  const d = new Date(weekStartMs)
+  d.setDate(d.getDate() + deltaWeeks * 7)
+  return d.getTime()
+}

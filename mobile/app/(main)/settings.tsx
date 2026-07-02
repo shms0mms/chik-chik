@@ -21,7 +21,8 @@ import { AppHeader } from "@/components/AppHeader"
 import { useAuth } from "@/lib/auth"
 import { useStore } from "@/lib/store"
 import type { Employee, PaymentMethod, Service } from "@/lib/types"
-import { formatMoney, isTablet } from "@/lib/utils"
+import { BRANCHES, type BranchId } from "@/lib/types"
+import { branchName, formatMoney, isTablet } from "@/lib/utils"
 import { colors } from "@/lib/theme"
 
 type Tab = "services" | "employees" | "payments"
@@ -39,6 +40,7 @@ export default function SettingsScreen() {
 
   const [employeeModal, setEmployeeModal] = useState<{ mode: "add" | "edit"; item?: Employee } | null>(null)
   const [employeeName, setEmployeeName] = useState("")
+  const [employeeBranchId, setEmployeeBranchId] = useState<BranchId>("vampilova")
 
   const [paymentModal, setPaymentModal] = useState<{ mode: "add" | "edit"; item?: PaymentMethod } | null>(null)
   const [paymentName, setPaymentName] = useState("")
@@ -74,20 +76,22 @@ export default function SettingsScreen() {
 
   function openEmployeeAdd() {
     setEmployeeName("")
+    setEmployeeBranchId(branchId)
     setEmployeeModal({ mode: "add" })
   }
 
   function openEmployeeEdit(item: Employee) {
     setEmployeeName(item.name)
+    setEmployeeBranchId(item.branchId)
     setEmployeeModal({ mode: "edit", item })
   }
 
   async function saveEmployee() {
     if (!employeeName.trim()) return
     if (employeeModal?.mode === "edit" && employeeModal.item) {
-      await store.updateEmployee(employeeModal.item.id, employeeName.trim())
+      await store.updateEmployee(employeeModal.item.id, employeeName.trim(), employeeBranchId)
     } else {
-      await store.addEmployee(employeeName.trim())
+      await store.addEmployee(employeeName.trim(), employeeBranchId)
     }
     setEmployeeModal(null)
   }
@@ -185,7 +189,7 @@ export default function SettingsScreen() {
                     key={e.id}
                     icon="person-outline"
                     title={e.name}
-                    subtitle={`${count} стрижек`}
+                    subtitle={`${branchName(e.branchId)} · ${count} стрижек`}
                     onEdit={() => openEmployeeEdit(e)}
                     onDelete={() => setDeleteEmployee(e)}
                     tablet={tablet}
@@ -267,6 +271,26 @@ export default function SettingsScreen() {
       >
         <ModalField label="Имя">
           <ModalInput value={employeeName} onChangeText={setEmployeeName} placeholder="Например: Анна" />
+        </ModalField>
+        <ModalField label="Филиал">
+          <View style={styles.branchRow}>
+            {BRANCHES.map((b) => (
+              <Pressable
+                key={b.id}
+                style={[styles.branchChip, employeeBranchId === b.id && styles.branchChipActive]}
+                onPress={() => setEmployeeBranchId(b.id)}
+              >
+                <Text
+                  style={[
+                    styles.branchChipText,
+                    employeeBranchId === b.id && styles.branchChipTextActive,
+                  ]}
+                >
+                  {b.name}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
         </ModalField>
       </AppModal>
 
@@ -470,4 +494,17 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   muted: { color: colors.textMuted, fontSize: 13 },
+  branchRow: { flexDirection: "row", gap: 8 },
+  branchChip: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    alignItems: "center",
+  },
+  branchChipActive: { backgroundColor: colors.accent, borderColor: colors.primary },
+  branchChipText: { fontSize: 14, fontWeight: "600", color: colors.textMuted },
+  branchChipTextActive: { color: colors.primary },
 })

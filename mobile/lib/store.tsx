@@ -41,8 +41,8 @@ type StoreContextValue = {
   addService: (name: string, price: number) => Promise<void>
   updateService: (id: string, name: string, price: number) => Promise<void>
   removeService: (id: string) => Promise<void>
-  addEmployee: (name: string) => Promise<void>
-  updateEmployee: (id: string, name: string) => Promise<void>
+  addEmployee: (name: string, employeeBranchId: BranchId) => Promise<void>
+  updateEmployee: (id: string, name: string, employeeBranchId: BranchId) => Promise<void>
   removeEmployee: (id: string) => Promise<void>
   addPaymentMethod: (name: string) => Promise<void>
   updatePaymentMethod: (id: string, name: string) => Promise<void>
@@ -117,8 +117,10 @@ export function StoreProvider({
       addService: wrap(async (name, price) => dbAddService(name, price)),
       updateService: wrap(async (id, name, price) => dbUpdateService(id, name, price)),
       removeService: wrap(async (id) => dbRemoveService(id)),
-      addEmployee: wrap(async (name) => dbAddEmployee(name, branchId)),
-      updateEmployee: wrap(async (id, name) => dbUpdateEmployee(id, name)),
+      addEmployee: wrap(async (name, employeeBranchId) => dbAddEmployee(name, employeeBranchId)),
+      updateEmployee: wrap(async (id, name, employeeBranchId) =>
+        dbUpdateEmployee(id, name, employeeBranchId),
+      ),
       removeEmployee: wrap(async (id) => dbRemoveEmployee(id)),
       addPaymentMethod: wrap(async (name) => dbAddPaymentMethod(name)),
       updatePaymentMethod: wrap(async (id, name) => dbUpdatePaymentMethod(id, name)),
