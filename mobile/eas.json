@@ -14,6 +14,9 @@
       "distribution": "internal",
       "node": "22.14.0",
       "pnpm": "9.15.9",
+      "cache": {
+        "key": "preview-v2"
+      },
       "android": {
         "buildType": "apk"
       },
