@@ -1,0 +1,10 @@
+# Не исключать lockfile и workspace — нужны для EAS Build
+node_modules/
+.expo/
+dist/
+web-build/
+android/
+ios/
+*.log
+.env
+.env*.local

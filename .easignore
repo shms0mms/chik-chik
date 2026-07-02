@@ -1,0 +1,14 @@
+# Не исключать pnpm-lock.yaml и pnpm-workspace.yaml — нужны для EAS Build
+node_modules/
+.next/
+app/
+components/
+lib/
+public/
+scripts/
+supabase/
+mobile/node_modules/
+mobile/.expo/
+mobile/android/
+mobile/ios/
+*.png
