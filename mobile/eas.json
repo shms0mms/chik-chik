@@ -1,0 +1,36 @@
+{
+  "cli": {
+    "version": ">= 20.5.1",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "distribution": "internal",
+      "node": "22.14.0",
+      "pnpm": "11.9.0",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://efysfxgubccmmacciipp.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVmeXNmeGd1YmNjbW1hY2NpaXBwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5MjI1NzIsImV4cCI6MjA5ODQ5ODU3Mn0.8mxOrvK2o4UZ7t_8pGvwMwvXq14jgClwoPT9MnB0oKc"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "node": "22.14.0",
+      "pnpm": "11.9.0",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://efysfxgubccmmacciipp.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVmeXNmeGd1YmNjbW1hY2NpaXBwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5MjI1NzIsImV4cCI6MjA5ODQ5ODU3Mn0.8mxOrvK2o4UZ7t_8pGvwMwvXq14jgClwoPT9MnB0oKc"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}
