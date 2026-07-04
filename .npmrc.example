@@ -1,0 +1,3 @@
+# Только для локальной сборки Android на Windows (не коммитить).
+# Скопируй: cp .npmrc.example .npmrc
+node-linker=hoisted
