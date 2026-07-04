@@ -62,6 +62,52 @@ export function monthLabel(year: number, month: number) {
   })
 }
 
+export function formatDateShort(ts: number) {
+  return new Date(ts).toLocaleDateString("ru-RU", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  })
+}
+
+export function formatDateRange(fromMs: number, toMs: number) {
+  if (startOfDay(fromMs) === startOfDay(toMs)) {
+    return formatDateShort(fromMs)
+  }
+  return `${formatDateShort(fromMs)} – ${formatDateShort(toMs)}`
+}
+
+export function startOfDay(d: Date | number) {
+  const x = new Date(d)
+  x.setHours(0, 0, 0, 0)
+  return x.getTime()
+}
+
+export function endOfDay(d: Date | number) {
+  const x = new Date(d)
+  x.setHours(23, 59, 59, 999)
+  return x.getTime()
+}
+
+export function isInDateRange(ts: number, fromMs: number, toMs: number) {
+  return ts >= startOfDay(fromMs) && ts <= endOfDay(toMs)
+}
+
+export function eachDayInRange(fromMs: number, toMs: number) {
+  const days: number[] = []
+  const cur = new Date(startOfDay(fromMs))
+  const end = startOfDay(toMs)
+  while (cur.getTime() <= end) {
+    days.push(cur.getTime())
+    cur.setDate(cur.getDate() + 1)
+  }
+  return days
+}
+
+export function dayLabel(ts: number) {
+  return new Date(ts).toLocaleDateString("ru-RU", { day: "numeric", month: "short" })
+}
+
 export function isTablet(width: number) {
   return width >= 768
 }

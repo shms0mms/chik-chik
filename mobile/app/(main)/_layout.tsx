@@ -4,6 +4,7 @@ import { View } from "react-native"
 import { useWindowDimensions } from "react-native"
 import { DbErrorBanner } from "@/components/DbErrorBanner"
 import { useAuth } from "@/lib/auth"
+import { canManageSettings, canManageUsers } from "@/lib/permissions"
 import { StoreProvider } from "@/lib/store"
 import { isTablet } from "@/lib/utils"
 import { colors } from "@/lib/theme"
@@ -12,6 +13,8 @@ export default function MainLayout() {
   const { user, branchId } = useAuth()
   const { width } = useWindowDimensions()
   const tablet = isTablet(width)
+  const admin = canManageSettings(user)
+  const manageUsers = canManageUsers(user)
 
   if (!user) return <Redirect href="/login" />
   if (!branchId) return <Redirect href="/branch" />
@@ -48,6 +51,7 @@ export default function MainLayout() {
           name="analytics"
           options={{
             title: "Аналитика",
+            href: admin ? undefined : null,
             tabBarIcon: ({ color, size }) => (
               <Ionicons name="bar-chart-outline" size={size} color={color} />
             ),
@@ -63,9 +67,20 @@ export default function MainLayout() {
           }}
         />
         <Tabs.Screen
+          name="users"
+          options={{
+            title: "Пользователи",
+            href: manageUsers ? undefined : null,
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="person-circle-outline" size={size} color={color} />
+            ),
+          }}
+        />
+        <Tabs.Screen
           name="settings"
           options={{
             title: "Управление",
+            href: admin ? undefined : null,
             tabBarIcon: ({ color, size }) => (
               <Ionicons name="settings-outline" size={size} color={color} />
             ),

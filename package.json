@@ -10,13 +10,18 @@
     "lint": "eslint .",
     "mobile": "pnpm --filter mobile start",
     "mobile:android": "pnpm --filter mobile start",
+    "mobile:dev": "pnpm --filter mobile start",
+    "mobile:emulator": "powershell -ExecutionPolicy Bypass -File scripts/start-emulator.ps1",
+    "mobile:open:android": "pnpm --filter mobile open:android",
+    "mobile:clean:android": "pnpm --filter mobile clean:android",
     "mobile:build": "pnpm --filter mobile build:android",
+    "mobile:run:android": "pnpm --filter mobile run:android",
+    "mobile:build:local": "pnpm --filter mobile build:android:local",
     "db:setup": "node scripts/setup-supabase.mjs",
-    "db:reset-password": "node scripts/fix-admin.mjs"
+    "db:reset-password": "node scripts/fix-admin.mjs",
+    "db:deploy-functions": "node scripts/deploy-functions.mjs"
   },
   "dependencies": {
-    "expo": "^52.0.0",
-    "expo-status-bar": "^2.0.0",
     "@base-ui/react": "^1.5.0",
     "@vercel/analytics": "1.6.1",
     "class-variance-authority": "^0.7.1",

@@ -9,7 +9,7 @@ import type { BranchId } from "@/lib/types"
 import { colors } from "@/lib/theme"
 
 export function AppHeader({ branchId }: { branchId: BranchId }) {
-  const { setBranch, logout, lock } = useAuth()
+  const { setBranch, logout } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
@@ -41,10 +41,6 @@ export function AppHeader({ branchId }: { branchId: BranchId }) {
           setMenuOpen(false)
           await logout()
           router.replace("/login")
-        }}
-        onLock={() => {
-          setMenuOpen(false)
-          lock()
         }}
       />
     </>

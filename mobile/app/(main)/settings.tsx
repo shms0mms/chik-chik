@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
+import { Redirect } from "expo-router"
 import { SafeAreaView } from "react-native-safe-area-context"
 import {
   AppModal,
@@ -19,6 +20,7 @@ import {
 } from "@/components/AppModal"
 import { AppHeader } from "@/components/AppHeader"
 import { useAuth } from "@/lib/auth"
+import { canManageSettings } from "@/lib/permissions"
 import { useStore } from "@/lib/store"
 import type { Employee, PaymentMethod, Service } from "@/lib/types"
 import { BRANCHES, type BranchId } from "@/lib/types"
@@ -28,7 +30,7 @@ import { colors } from "@/lib/theme"
 type Tab = "services" | "employees" | "payments"
 
 export default function SettingsScreen() {
-  const { branchId } = useAuth()
+  const { branchId, user } = useAuth()
   const store = useStore()
   const { width } = useWindowDimensions()
   const tablet = isTablet(width)
@@ -50,6 +52,7 @@ export default function SettingsScreen() {
   const [deletePayment, setDeletePayment] = useState<PaymentMethod | null>(null)
 
   if (!branchId) return null
+  if (!canManageSettings(user)) return <Redirect href="/(main)/clients" />
 
   function openServiceAdd() {
     setServiceName("")

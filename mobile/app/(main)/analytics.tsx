@@ -1,42 +1,47 @@
 import { useMemo, useState } from "react"
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native"
-import { Ionicons } from "@expo/vector-icons"
+import { Redirect } from "expo-router"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { AppHeader } from "@/components/AppHeader"
-import { SimpleBreakdownChart } from "@/components/charts"
+import { DateRangeCalendar } from "@/components/DateRangeCalendar"
+import {
+  SimpleBarChart,
+  SimpleBreakdownChart,
+} from "@/components/charts"
 import { useAuth } from "@/lib/auth"
+import { canManageSettings } from "@/lib/permissions"
 import { useStore } from "@/lib/store"
 import {
   branchName,
+  endOfDay,
   formatMoney,
-  formatWeekRange,
   getBusinessWeekStart,
-  isInBusinessWeek,
+  isInDateRange,
   isTablet,
-  shiftBusinessWeek,
 } from "@/lib/utils"
 import { colors } from "@/lib/theme"
 
 export default function AnalyticsScreen() {
-  const { branchId } = useAuth()
+  const { branchId, user } = useAuth()
   const store = useStore()
   const { width } = useWindowDimensions()
   const tablet = isTablet(width)
-  const [weekStart, setWeekStart] = useState(() => getBusinessWeekStart())
+
+  const [rangeFrom, setRangeFrom] = useState(() => getBusinessWeekStart())
+  const [rangeTo, setRangeTo] = useState(() => endOfDay(new Date()))
 
   const analytics = useMemo(() => {
-    const weekVisits = store.visits.filter((v) => isInBusinessWeek(v.createdAt, weekStart))
-    const paidVisits = weekVisits.filter((v) => !v.free)
-    const weekRevenue = paidVisits.reduce((s, v) => s + v.price, 0)
-    const weekFree = weekVisits.filter((v) => v.free).length
+    const periodVisits = store.visits.filter((v) => isInDateRange(v.createdAt, rangeFrom, rangeTo))
+    const paidVisits = periodVisits.filter((v) => !v.free)
+    const revenue = paidVisits.reduce((s, v) => s + v.price, 0)
+    const freeCount = periodVisits.filter((v) => v.free).length
 
     const byPayment = store.paymentMethods.map((p) => ({
       name: p.name,
@@ -49,21 +54,29 @@ export default function AnalyticsScreen() {
     const byEmployee = store.employees
       .map((e) => ({
         name: e.name,
-        count: weekVisits.filter((v) => v.employeeId === e.id).length,
-        revenue: weekVisits
+        count: periodVisits.filter((v) => v.employeeId === e.id).length,
+        revenue: periodVisits
           .filter((v) => v.employeeId === e.id && !v.free)
           .reduce((s, v) => s + v.price, 0),
       }))
       .filter((e) => e.count > 0)
+      .sort((a, b) => b.revenue - a.revenue)
 
     const pieColors = ["#2d6a4f", "#40916c", "#52b788", "#74c69d", "#95d5b2", "#b7e4c7"]
 
-    return { weekRevenue, weekFree, weekPaid: paidVisits.length, byPayment, byEmployee, pieColors }
-  }, [store.visits, store.paymentMethods, store.employees, weekStart])
+    return {
+      revenue,
+      freeCount,
+      paidCount: paidVisits.length,
+      totalCuts: periodVisits.length,
+      byPayment,
+      byEmployee,
+      pieColors,
+    }
+  }, [store.visits, store.paymentMethods, store.employees, rangeFrom, rangeTo])
 
+  if (!canManageSettings(user)) return <Redirect href="/(main)/clients" />
   if (!branchId) return null
-
-  const isCurrentWeek = weekStart === getBusinessWeekStart()
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -78,37 +91,20 @@ export default function AnalyticsScreen() {
           <Text style={styles.pageTitle}>Аналитика</Text>
           <Text style={styles.branchLabel}>Филиал: {branchName(branchId)}</Text>
 
-          <View style={styles.weekPicker}>
-            <Pressable
-              style={styles.weekBtn}
-              onPress={() => setWeekStart((w) => shiftBusinessWeek(w, -1))}
-            >
-              <Ionicons name="chevron-back" size={20} color={colors.primary} />
-            </Pressable>
-            <View style={styles.weekInfo}>
-              <Text style={styles.weekTitle}>
-                {isCurrentWeek ? "Текущая неделя" : "Неделя"}
-              </Text>
-              <Text style={styles.weekRange}>{formatWeekRange(weekStart)}</Text>
-              <Text style={styles.weekHint}>сб – пт</Text>
-            </View>
-            <Pressable
-              style={[styles.weekBtn, isCurrentWeek && styles.weekBtnDisabled]}
-              onPress={() => setWeekStart((w) => shiftBusinessWeek(w, 1))}
-              disabled={isCurrentWeek}
-            >
-              <Ionicons
-                name="chevron-forward"
-                size={20}
-                color={isCurrentWeek ? colors.textMuted : colors.primary}
-              />
-            </Pressable>
-          </View>
+          <DateRangeCalendar
+            from={rangeFrom}
+            to={rangeTo}
+            onChange={(from, to) => {
+              setRangeFrom(from)
+              setRangeTo(endOfDay(to))
+            }}
+          />
 
           <View style={[styles.statsRow, tablet && styles.statsRowTablet]}>
-            <MiniStat label="Выручка" value={formatMoney(analytics.weekRevenue)} />
-            <MiniStat label="Платных" value={String(analytics.weekPaid)} />
-            <MiniStat label="Бесплатных" value={String(analytics.weekFree)} />
+            <MiniStat label="Выручка" value={formatMoney(analytics.revenue)} />
+            <MiniStat label="Стрижек" value={String(analytics.totalCuts)} />
+            <MiniStat label="Платных" value={String(analytics.paidCount)} />
+            <MiniStat label="Бесплатных" value={String(analytics.freeCount)} />
           </View>
 
           <ChartCard title="Оплата по способам">
@@ -120,7 +116,7 @@ export default function AnalyticsScreen() {
                   <View key={p.name} style={styles.payRow}>
                     <View style={styles.payInfo}>
                       <Text style={styles.payName}>{p.name}</Text>
-                      <Text style={styles.muted}>{p.count} стрижек</Text>
+                      <Text style={styles.muted}>{p.count} оплат</Text>
                     </View>
                     <Text style={styles.payAmount}>{formatMoney(p.amount)}</Text>
                   </View>
@@ -135,17 +131,21 @@ export default function AnalyticsScreen() {
                     />
                   </View>
                 ) : (
-                  <Text style={[styles.muted, styles.emptyHint]}>За эту неделю нет оплат</Text>
+                  <Text style={[styles.muted, styles.emptyHint]}>Нет оплат за период</Text>
                 )}
               </>
             )}
           </ChartCard>
 
-          <ChartCard title="Мастера за неделю">
-            {analytics.byEmployee.length === 0 ? (
-              <Text style={styles.muted}>Нет стрижек за период</Text>
-            ) : (
-              analytics.byEmployee.map((e) => (
+          {analytics.byEmployee.length > 0 ? (
+            <ChartCard title="Выручка по мастерам">
+              <SimpleBarChart
+                items={analytics.byEmployee.map((e) => ({
+                  label: e.name.split(" ")[0],
+                  value: e.revenue,
+                }))}
+              />
+              {analytics.byEmployee.map((e) => (
                 <View key={e.name} style={styles.empRow}>
                   <View style={styles.empInfo}>
                     <Text style={styles.empName}>{e.name}</Text>
@@ -153,9 +153,13 @@ export default function AnalyticsScreen() {
                   </View>
                   <Text style={styles.empRevenue}>{formatMoney(e.revenue)}</Text>
                 </View>
-              ))
-            )}
-          </ChartCard>
+              ))}
+            </ChartCard>
+          ) : (
+            <ChartCard title="Мастера">
+              <Text style={styles.muted}>Нет стрижек за период</Text>
+            </ChartCard>
+          )}
         </ScrollView>
       )}
     </SafeAreaView>
@@ -187,34 +191,11 @@ const styles = StyleSheet.create({
   contentTablet: { paddingHorizontal: 32, maxWidth: 900, alignSelf: "center", width: "100%" },
   pageTitle: { fontSize: 22, fontWeight: "700", color: colors.text },
   branchLabel: { fontSize: 14, color: colors.primary, fontWeight: "600" },
-  weekPicker: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.card,
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 8,
-  },
-  weekBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: colors.secondary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  weekBtnDisabled: { opacity: 0.4 },
-  weekInfo: { flex: 1, alignItems: "center" },
-  weekTitle: { fontSize: 13, fontWeight: "700", color: colors.text },
-  weekRange: { fontSize: 15, fontWeight: "600", color: colors.primary, marginTop: 2 },
-  weekHint: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
   statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   statsRowTablet: { gap: 14 },
   miniStat: {
     flex: 1,
-    minWidth: 110,
+    minWidth: 100,
     backgroundColor: colors.card,
     borderRadius: 14,
     padding: 14,

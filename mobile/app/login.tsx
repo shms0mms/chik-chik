@@ -13,7 +13,6 @@ import {
 import { Ionicons } from "@expo/vector-icons"
 import { Redirect, router } from "expo-router"
 import { useAuth } from "@/lib/auth"
-import { DEFAULT_EMAIL } from "@/lib/types"
 import { colors } from "@/lib/theme"
 
 export default function LoginScreen() {

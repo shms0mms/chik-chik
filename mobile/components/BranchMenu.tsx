@@ -7,13 +7,11 @@ export function BranchMenu({
   onClose,
   onSwitchBranch,
   onLogout,
-  onLock,
 }: {
   visible: boolean
   onClose: () => void
   onSwitchBranch: () => void
   onLogout: () => void
-  onLock: () => void
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -23,10 +21,6 @@ export function BranchMenu({
           <Pressable style={styles.menuItem} onPress={onSwitchBranch}>
             <Ionicons name="location-outline" size={18} color={colors.text} />
             <Text style={styles.menuText}>Сменить филиал</Text>
-          </Pressable>
-          <Pressable style={styles.menuItem} onPress={onLock}>
-            <Ionicons name="lock-closed-outline" size={18} color={colors.text} />
-            <Text style={styles.menuText}>Заблокировать</Text>
           </Pressable>
           <Pressable style={[styles.menuItem, styles.menuDanger]} onPress={onLogout}>
             <Ionicons name="log-out-outline" size={18} color={colors.destructive} />

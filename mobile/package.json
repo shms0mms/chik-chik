@@ -32,10 +32,16 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start",
+    "start": "node scripts/start-dev.mjs",
+    "start:metro": "expo start",
+    "open:android": "node scripts/start-dev.mjs --android",
+    "clean:android": "node scripts/clean-android.mjs",
     "android": "expo start",
-    "ios": "expo start --ios",
+    "ios": "expo run:ios",
+    "run:android": "node scripts/run-android.mjs",
+    "prebuild:android": "expo prebuild --platform android --clean",
     "build:android": "eas build --platform android --profile preview",
+    "build:android:local": "eas build --platform android --profile preview --local",
     "build:android:prod": "eas build --platform android --profile production"
   },
   "private": true

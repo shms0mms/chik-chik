@@ -7,10 +7,9 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { AppState, type AppStateStatus } from "react-native"
-import { APP_LOCK_PIN, DEFAULT_EMAIL, DEFAULT_PASSWORD, type BranchId, type User } from "./types"
-import { initDatabase } from "./db"
-import { supabase } from "./supabase"
+import { ADMIN_EMAIL, ADMIN_PASSWORD, type BranchId, type User } from "./types"
+import { fetchUserRole, initDatabase } from "./db"
+import { getSupabase, supabaseConfigured } from "./supabase"
 import * as storage from "./storage"
 
 const BRANCH_KEY = "chik-chik-branch"
@@ -19,20 +18,20 @@ type AuthContextValue = {
   ready: boolean
   user: User | null
   branchId: BranchId | null
-  locked: boolean
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>
   logout: () => Promise<void>
   setBranch: (id: BranchId | null) => Promise<void>
-  unlock: (pin: string) => boolean
-  lock: () => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-function mapUser(session: { user: { id: string; email?: string | null } }): User {
+async function loadUser(session: { user: { id: string; email?: string | null } }): Promise<User> {
+  const { role, name } = await fetchUserRole()
   return {
     id: session.user.id,
     email: session.user.email ?? "",
+    name,
+    role,
   }
 }
 
@@ -40,10 +39,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [branchId, setBranchIdState] = useState<BranchId | null>(null)
-  const [locked, setLocked] = useState(false)
 
   useEffect(() => {
+    if (!supabaseConfigured) {
+      setReady(true)
+      return
+    }
+
     let mounted = true
+    const supabase = getSupabase()
 
     ;(async () => {
       try {
@@ -52,7 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!mounted) return
         if (data.session) {
           await initDatabase()
-          setUser(mapUser(data.session))
+          setUser(await loadUser(data.session))
         }
         if (branch === "vampilova" || branch === "shelekhov") {
           setBranchIdState(branch)
@@ -65,7 +69,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })()
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session ? mapUser(session) : null)
+      if (!session) {
+        setUser(null)
+        return
+      }
+      void loadUser(session).then((next) => {
+        if (mounted) setUser(next)
+      })
     })
 
     return () => {
@@ -74,18 +84,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  useEffect(() => {
-    if (!user) return
-    const onChange = (state: AppStateStatus) => {
-      if (state === "background" || state === "inactive") {
-        setLocked(true)
-      }
-    }
-    const sub = AppState.addEventListener("change", onChange)
-    return () => sub.remove()
-  }, [user])
-
   const login = useCallback(async (email: string, password: string) => {
+    if (!supabaseConfigured) {
+      return { ok: false, error: "Supabase не настроен" }
+    }
+    const supabase = getSupabase()
     const trimmed = email.trim().toLowerCase()
 
     let { data, error } = await supabase.auth.signInWithPassword({
@@ -93,11 +96,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password,
     })
 
-    // Первый вход: создаём admin, если пользователя ещё нет
     if (
       error?.message.toLowerCase().includes("invalid login credentials") &&
-      trimmed === DEFAULT_EMAIL &&
-      password === DEFAULT_PASSWORD
+      trimmed === ADMIN_EMAIL &&
+      password === ADMIN_PASSWORD
     ) {
       const signUp = await supabase.auth.signUp({ email: trimmed, password })
       if (!signUp.error && signUp.data.session) {
@@ -139,6 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       await initDatabase()
+      setUser(await loadUser(data.session))
     } catch (e) {
       return {
         ok: false,
@@ -146,17 +149,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    setUser(mapUser(data.session))
-    setLocked(false)
     return { ok: true }
   }, [])
 
   const logout = useCallback(async () => {
+    if (!supabaseConfigured) return
+    const supabase = getSupabase()
     await supabase.auth.signOut()
     await storage.removeItem(BRANCH_KEY)
     setUser(null)
     setBranchIdState(null)
-    setLocked(false)
   }, [])
 
   const setBranch = useCallback(async (id: BranchId | null) => {
@@ -165,19 +167,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setBranchIdState(id)
   }, [])
 
-  const unlock = useCallback((pin: string) => {
-    if (pin === APP_LOCK_PIN) {
-      setLocked(false)
-      return true
-    }
-    return false
-  }, [])
-
-  const lock = useCallback(() => setLocked(true), [])
-
   const value = useMemo(
-    () => ({ ready, user, branchId, locked, login, logout, setBranch, unlock, lock }),
-    [ready, user, branchId, locked, login, logout, setBranch, unlock, lock],
+    () => ({ ready, user, branchId, login, logout, setBranch }),
+    [ready, user, branchId, login, logout, setBranch],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

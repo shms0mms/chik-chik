@@ -6,9 +6,21 @@ export const BRANCHES = [
 export type BranchId = (typeof BRANCHES)[number]["id"]
 
 export const FREE_EVERY = 6
-export const APP_LOCK_PIN = "56131"
-export const DEFAULT_EMAIL = "chikchik38@gmail.com"
-export const DEFAULT_PASSWORD = "akzirtskihc83"
+
+export const ADMIN_EMAIL = "chikchik38@gmail.com"
+export const ADMIN_PASSWORD = "akzirtskihc83"
+export const ADMIN_NAME = "Администратор"
+
+export const BARBER_EMAIL = "parikmacher@chikchik.ru"
+export const BARBER_PASSWORD = "chikchik2026"
+export const BARBER_NAME = "Парикмахер"
+
+/** @deprecated use ADMIN_EMAIL */
+export const DEFAULT_EMAIL = ADMIN_EMAIL
+/** @deprecated use ADMIN_PASSWORD */
+export const DEFAULT_PASSWORD = ADMIN_PASSWORD
+
+export type AppRole = "admin" | "barber"
 
 export type Service = {
   id: string
@@ -50,4 +62,14 @@ export type Visit = {
 export type User = {
   id: string
   email: string
+  name: string
+  role: AppRole
+}
+
+export type AppUser = {
+  id: string
+  email: string
+  name: string
+  role: AppRole
+  createdAt: number
 }

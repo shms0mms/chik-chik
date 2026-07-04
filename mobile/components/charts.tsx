@@ -35,11 +35,13 @@ export function SimpleBarChart({
 
 export function SimpleDailyChart({
   values,
+  labels,
 }: {
   values: number[]
+  labels?: string[]
 }) {
   const max = Math.max(1, ...values)
-  const barWidth = 10
+  const barWidth = values.length > 20 ? 8 : 10
   const gap = 4
   const totalWidth = values.length * (barWidth + gap)
 
@@ -49,11 +51,13 @@ export function SimpleDailyChart({
         <View style={styles.dailyBars}>
           {values.map((value, i) => {
             const height = Math.max(2, (value / max) * CHART_HEIGHT)
-            const showLabel = i === 0 || (i + 1) % 5 === 0
+            const label = labels?.[i] ?? (i === 0 || (i + 1) % 5 === 0 ? String(i + 1) : "")
             return (
               <View key={i} style={[styles.dailyCol, { width: barWidth, marginRight: gap }]}>
                 <View style={[styles.bar, { height, width: barWidth }]} />
-                <Text style={styles.dailyLabel}>{showLabel ? String(i + 1) : ""}</Text>
+                <Text style={styles.dailyLabel} numberOfLines={1}>
+                  {label}
+                </Text>
               </View>
             )
           })}

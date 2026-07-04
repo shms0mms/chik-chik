@@ -1,5 +1,5 @@
 import type { PostgrestError } from "@supabase/supabase-js"
-import type { BranchId, Client, Employee, PaymentMethod, Service, Visit } from "./types"
+import type { AppRole, BranchId, Client, Employee, PaymentMethod, Service, Visit } from "./types"
 import { supabase } from "./supabase"
 
 function throwIf(error: PostgrestError | null) {
@@ -208,4 +208,26 @@ export async function getAllEmployees(): Promise<Employee[]> {
   const { data, error } = await supabase.from("employees").select("*").order("name")
   throwIf(error)
   return (data ?? []).map(mapEmployee)
+}
+
+export async function fetchUserRole(): Promise<{ role: AppRole; name: string }> {
+  const { data: role, error } = await supabase.rpc("sync_my_profile")
+  if (error) throw new Error(error.message)
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) throw new Error("Not authenticated")
+
+  const { data: profile, error: profileErr } = await supabase
+    .from("profiles")
+    .select("name")
+    .eq("id", user.id)
+    .maybeSingle()
+  if (profileErr) throw new Error(profileErr.message)
+
+  return {
+    role: role === "admin" ? "admin" : "barber",
+    name: profile?.name ?? "",
+  }
 }

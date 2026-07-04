@@ -21,14 +21,16 @@ import {
 import { AppHeader } from "@/components/AppHeader"
 import { VisitModal } from "@/components/VisitModal"
 import { useAuth } from "@/lib/auth"
+import { canDeleteClient } from "@/lib/permissions"
 import { useStore } from "@/lib/store"
 import type { Client } from "@/lib/types"
 import { formatPhone, isTablet, normalizePhone } from "@/lib/utils"
 import { colors } from "@/lib/theme"
 
 export default function ClientsScreen() {
-  const { branchId } = useAuth()
+  const { branchId, user } = useAuth()
   const store = useStore()
+  const canDelete = canDeleteClient(user)
   const { width } = useWindowDimensions()
   const tablet = isTablet(width)
   const [query, setQuery] = useState("")
@@ -112,9 +114,11 @@ export default function ClientsScreen() {
                       <Ionicons name="add" size={16} color={colors.white} />
                       <Text style={styles.visitBtnText}>Стрижка</Text>
                     </Pressable>
-                    <Pressable onPress={() => setDeleteTarget(c)}>
-                      <Text style={styles.deleteText}>Удалить</Text>
-                    </Pressable>
+                    {canDelete ? (
+                      <Pressable onPress={() => setDeleteTarget(c)}>
+                        <Text style={styles.deleteText}>Удалить</Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 </View>
               ))}
@@ -155,20 +159,22 @@ export default function ClientsScreen() {
         onClose={() => setVisitClient(null)}
       />
 
-      <ConfirmModal
-        visible={deleteTarget !== null}
-        title="Удалить клиента?"
-        message={
-          deleteTarget
-            ? `Клиент ${deleteTarget.name || formatPhone(deleteTarget.phone)} и все его стрижки будут удалены.`
-            : ""
-        }
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={async () => {
-          if (deleteTarget) await store.removeClient(deleteTarget.id)
-          setDeleteTarget(null)
-        }}
-      />
+      {canDelete ? (
+        <ConfirmModal
+          visible={deleteTarget !== null}
+          title="Удалить клиента?"
+          message={
+            deleteTarget
+              ? `Клиент ${deleteTarget.name || formatPhone(deleteTarget.phone)} и все его стрижки будут удалены.`
+              : ""
+          }
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={async () => {
+            if (deleteTarget) await store.removeClient(deleteTarget.id)
+            setDeleteTarget(null)
+          }}
+        />
+      ) : null}
     </SafeAreaView>
   )
 }
