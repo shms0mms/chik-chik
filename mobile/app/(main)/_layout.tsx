@@ -2,6 +2,7 @@ import { Redirect, Tabs } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
 import { View } from "react-native"
 import { useWindowDimensions } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { DbErrorBanner } from "@/components/DbErrorBanner"
 import { useAuth } from "@/lib/auth"
 import { canManageSettings, canManageUsers } from "@/lib/permissions"
@@ -12,9 +13,12 @@ import { colors } from "@/lib/theme"
 export default function MainLayout() {
   const { user, branchId } = useAuth()
   const { width } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
   const tablet = isTablet(width)
   const admin = canManageSettings(user)
   const manageUsers = canManageUsers(user)
+  const tabBarHeight = (tablet ? 64 : 58) + insets.bottom
+  const tabBarPaddingBottom = (tablet ? 8 : 6) + insets.bottom
 
   if (!user) return <Redirect href="/login" />
   if (!branchId) return <Redirect href="/branch" />
@@ -32,8 +36,8 @@ export default function MainLayout() {
           tabBarStyle: {
             backgroundColor: colors.card,
             borderTopColor: colors.border,
-            height: tablet ? 64 : 58,
-            paddingBottom: tablet ? 8 : 6,
+            height: tabBarHeight,
+            paddingBottom: tabBarPaddingBottom,
           },
           tabBarLabelStyle: { fontSize: tablet ? 12 : 10, fontWeight: "600" },
         }}
