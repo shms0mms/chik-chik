@@ -1,4 +1,4 @@
-# Не исключать lockfile и workspace — нужны для EAS Build
+# Не исключать lockfile, workspace и исходники приложения
 node_modules/
 .expo/
 dist/
@@ -8,3 +8,7 @@ ios/
 *.log
 .env
 .env*.local
+# Явно включить (на случай если корневой .easignore затронет mobile/)
+!app/
+!components/
+!lib/

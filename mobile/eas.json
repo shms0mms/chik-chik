@@ -15,7 +15,7 @@
       "node": "22.14.0",
       "pnpm": "9.15.9",
       "cache": {
-        "key": "preview-v4"
+        "key": "preview-v5"
       },
       "android": {
         "buildType": "apk"

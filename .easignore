@@ -1,15 +1,15 @@
-# Не исключать pnpm-lock.yaml, pnpm-workspace.yaml и mobile/assets
+# Next.js web app at repo root only (leading / = root). Do NOT use bare "app/" — it also matches mobile/app/.
 node_modules/
 .next/
-app/
-components/
-lib/
-public/
-scripts/
-supabase/
-mobile/node_modules/
-mobile/.expo/
-mobile/android/
-mobile/ios/
-home.png
-dashboard.png
+/app/
+/components/
+/lib/
+/public/
+/scripts/
+/supabase/
+/mobile/node_modules/
+/mobile/.expo/
+/mobile/android/
+/mobile/ios/
+/home.png
+/dashboard.png
