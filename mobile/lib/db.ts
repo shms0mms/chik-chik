@@ -6,8 +6,18 @@ function throwIf(error: PostgrestError | null) {
   if (error) throw new Error(error.message)
 }
 
-function mapService(row: { id: string; name: string; price: number | string }): Service {
-  return { id: row.id, name: row.name, price: Number(row.price) }
+function mapService(row: {
+  id: string
+  name: string
+  price: number | string
+  counts_toward_free?: boolean
+}): Service {
+  return {
+    id: row.id,
+    name: row.name,
+    price: Number(row.price),
+    countsTowardFree: row.counts_toward_free ?? true,
+  }
 }
 
 function mapEmployee(row: { id: string; name: string; branch_id: BranchId }): Employee {
@@ -74,13 +84,23 @@ export async function getServices(): Promise<Service[]> {
   return (data ?? []).map(mapService)
 }
 
-export async function addService(name: string, price: number) {
-  const { error } = await supabase.from("services").insert({ name, price })
+export async function addService(name: string, price: number, countsTowardFree = true) {
+  const { error } = await supabase
+    .from("services")
+    .insert({ name, price, counts_toward_free: countsTowardFree })
   throwIf(error)
 }
 
-export async function updateService(id: string, name: string, price: number) {
-  const { error } = await supabase.from("services").update({ name, price }).eq("id", id)
+export async function updateService(
+  id: string,
+  name: string,
+  price: number,
+  countsTowardFree: boolean,
+) {
+  const { error } = await supabase
+    .from("services")
+    .update({ name, price, counts_toward_free: countsTowardFree })
+    .eq("id", id)
   throwIf(error)
 }
 

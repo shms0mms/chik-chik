@@ -102,7 +102,7 @@ export default function AnalyticsScreen() {
 
           <View style={[styles.statsRow, tablet && styles.statsRowTablet]}>
             <MiniStat label="Выручка" value={formatMoney(analytics.revenue)} />
-            <MiniStat label="Стрижек" value={String(analytics.totalCuts)} />
+            <MiniStat label="Услуг" value={String(analytics.totalCuts)} />
             <MiniStat label="Платных" value={String(analytics.paidCount)} />
             <MiniStat label="Бесплатных" value={String(analytics.freeCount)} />
           </View>
@@ -149,7 +149,7 @@ export default function AnalyticsScreen() {
                 <View key={e.name} style={styles.empRow}>
                   <View style={styles.empInfo}>
                     <Text style={styles.empName}>{e.name}</Text>
-                    <Text style={styles.muted}>{e.count} стрижек</Text>
+                    <Text style={styles.muted}>{e.count} услуг</Text>
                   </View>
                   <Text style={styles.empRevenue}>{formatMoney(e.revenue)}</Text>
                 </View>
@@ -157,7 +157,7 @@ export default function AnalyticsScreen() {
             </ChartCard>
           ) : (
             <ChartCard title="Мастера">
-              <Text style={styles.muted}>Нет стрижек за период</Text>
+              <Text style={styles.muted}>Нет услуг за период</Text>
             </ChartCard>
           )}
         </ScrollView>

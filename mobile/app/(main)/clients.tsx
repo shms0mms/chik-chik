@@ -19,9 +19,10 @@ import {
   ModalInput,
 } from "@/components/AppModal"
 import { AppHeader } from "@/components/AppHeader"
+import { ClientHistoryModal } from "@/components/ClientHistoryModal"
 import { VisitModal } from "@/components/VisitModal"
 import { useAuth } from "@/lib/auth"
-import { canDeleteClient } from "@/lib/permissions"
+import { canDeleteClient, canDeleteVisit } from "@/lib/permissions"
 import { useStore } from "@/lib/store"
 import type { Client } from "@/lib/types"
 import { formatPhone, isTablet, normalizePhone } from "@/lib/utils"
@@ -31,6 +32,7 @@ export default function ClientsScreen() {
   const { branchId, user } = useAuth()
   const store = useStore()
   const canDelete = canDeleteClient(user)
+  const canManageVisits = canDeleteVisit(user)
   const { width } = useWindowDimensions()
   const tablet = isTablet(width)
   const [query, setQuery] = useState("")
@@ -38,6 +40,7 @@ export default function ClientsScreen() {
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
   const [visitClient, setVisitClient] = useState<Client | null>(null)
+  const [historyClient, setHistoryClient] = useState<Client | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null)
 
   const clients = useMemo(() => {
@@ -107,13 +110,18 @@ export default function ClientsScreen() {
                   <View style={styles.cardBody}>
                     <Text style={styles.clientName}>{c.name || "Без имени"}</Text>
                     <Text style={styles.muted}>{formatPhone(c.phone)}</Text>
-                    <Text style={styles.count}>{c.count} стрижек</Text>
+                    <Text style={styles.count}>{c.count} услуг</Text>
                   </View>
                   <View style={styles.actions}>
                     <Pressable style={styles.visitBtn} onPress={() => setVisitClient(c)}>
                       <Ionicons name="add" size={16} color={colors.white} />
-                      <Text style={styles.visitBtnText}>Стрижка</Text>
+                      <Text style={styles.visitBtnText}>Услуга</Text>
                     </Pressable>
+                    {canManageVisits ? (
+                      <Pressable onPress={() => setHistoryClient(c)}>
+                        <Text style={styles.historyText}>История</Text>
+                      </Pressable>
+                    ) : null}
                     {canDelete ? (
                       <Pressable onPress={() => setDeleteTarget(c)}>
                         <Text style={styles.deleteText}>Удалить</Text>
@@ -159,13 +167,20 @@ export default function ClientsScreen() {
         onClose={() => setVisitClient(null)}
       />
 
+      <ClientHistoryModal
+        visible={historyClient !== null}
+        client={historyClient}
+        canDelete={canManageVisits}
+        onClose={() => setHistoryClient(null)}
+      />
+
       {canDelete ? (
         <ConfirmModal
           visible={deleteTarget !== null}
           title="Удалить клиента?"
           message={
             deleteTarget
-              ? `Клиент ${deleteTarget.name || formatPhone(deleteTarget.phone)} и все его стрижки будут удалены.`
+              ? `Клиент ${deleteTarget.name || formatPhone(deleteTarget.phone)} и все его услуги будут удалены.`
               : ""
           }
           onCancel={() => setDeleteTarget(null)}
@@ -254,5 +269,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   visitBtnText: { color: colors.white, fontSize: 12, fontWeight: "600" },
+  historyText: { color: colors.primary, fontSize: 11, fontWeight: "600" },
   deleteText: { color: colors.textMuted, fontSize: 11 },
 })

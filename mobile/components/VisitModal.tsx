@@ -3,14 +3,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import {
   AppModal,
-  ModalField,
   ModalFooterButtons,
-  ModalInput,
 } from "@/components/AppModal"
 import { useStore } from "@/lib/store"
 import type { Client } from "@/lib/types"
 import { FREE_EVERY } from "@/lib/types"
-import { formatMoney, formatPhone, nextIsFree } from "@/lib/utils"
+import { countQualifyingVisits, formatMoney, formatPhone, nextIsFree } from "@/lib/utils"
 import { colors } from "@/lib/theme"
 
 export function VisitModal({
@@ -39,10 +37,17 @@ export function VisitModal({
 
   const currentClient = client
   const service = store.services.find((s) => s.id === serviceId)
-  const visitCount = store.visits.filter((v) => v.clientId === currentClient.id).length
-  const nextNumber = visitCount + 1
-  const free = nextIsFree(visitCount)
+  const totalVisits = store.visits.filter((v) => v.clientId === currentClient.id).length
+  const qualifyingCount = countQualifyingVisits(
+    store.visits,
+    currentClient.id,
+    store.services,
+  )
+  const countsThisVisit = service?.countsTowardFree ?? false
+  const free = countsThisVisit && nextIsFree(qualifyingCount)
   const price = free ? 0 : (service?.price ?? 0)
+  const nextTotal = totalVisits + 1
+  const nextQualifying = qualifyingCount + (countsThisVisit ? 1 : 0)
 
   async function handleSave() {
     if (!service) return
@@ -60,7 +65,7 @@ export function VisitModal({
   return (
     <AppModal
       visible={visible}
-      title="Отметить стрижку"
+      title="Отметить услугу"
       onClose={onClose}
       wide
       footer={
@@ -73,21 +78,32 @@ export function VisitModal({
       }
     >
       <Text style={styles.subtitle}>
-        {currentClient.name || "Без имени"} · {formatPhone(currentClient.phone)} · {nextNumber}-я стрижка
+        {currentClient.name || "Без имени"} · {formatPhone(currentClient.phone)} · {nextTotal}-я услуга
+        {countsThisVisit ? ` (${nextQualifying}-я в бонусной программе)` : ""}
       </Text>
 
       {free ? (
         <View style={styles.freeBanner}>
           <Ionicons name="gift-outline" size={20} color={colors.primary} />
           <Text style={styles.freeText}>
-            Каждая {FREE_EVERY}-я стрижка бесплатная — эта стрижка в подарок!
+            Каждая {FREE_EVERY}-я услуга из бонусной программы бесплатная — эта в подарок!
+          </Text>
+        </View>
+      ) : service && !countsThisVisit ? (
+        <View style={styles.hintBanner}>
+          <Text style={styles.hintText}>
+            Эта услуга не участвует в программе «6-я бесплатная».
           </Text>
         </View>
       ) : null}
 
       <PickGroup
-        label="Тип стрижки"
-        items={store.services.map((s) => ({ id: s.id, label: s.name, sub: formatMoney(s.price) }))}
+        label="Услуга"
+        items={store.services.map((s) => ({
+          id: s.id,
+          label: s.name,
+          sub: formatMoney(s.price) + (s.countsTowardFree ? "" : " · без бонуса"),
+        }))}
         value={serviceId}
         onChange={setServiceId}
       />
@@ -161,6 +177,13 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   freeText: { flex: 1, fontSize: 13, fontWeight: "500", color: colors.primary },
+  hintBanner: {
+    backgroundColor: colors.secondary,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+  },
+  hintText: { fontSize: 13, color: colors.textMuted },
   group: { marginBottom: 12 },
   groupLabel: { fontSize: 13, fontWeight: "700", color: colors.textMuted, marginBottom: 8 },
   emptyHint: { fontSize: 12, color: colors.textMuted },

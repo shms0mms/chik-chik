@@ -38,8 +38,13 @@ type StoreContextValue = {
   clients: Client[]
   visits: Visit[]
   refresh: () => Promise<void>
-  addService: (name: string, price: number) => Promise<void>
-  updateService: (id: string, name: string, price: number) => Promise<void>
+  addService: (name: string, price: number, countsTowardFree?: boolean) => Promise<void>
+  updateService: (
+    id: string,
+    name: string,
+    price: number,
+    countsTowardFree: boolean,
+  ) => Promise<void>
   removeService: (id: string) => Promise<void>
   addEmployee: (name: string, employeeBranchId: BranchId) => Promise<void>
   updateEmployee: (id: string, name: string, employeeBranchId: BranchId) => Promise<void>
@@ -114,8 +119,12 @@ export function StoreProvider({
       clients,
       visits,
       refresh,
-      addService: wrap(async (name, price) => dbAddService(name, price)),
-      updateService: wrap(async (id, name, price) => dbUpdateService(id, name, price)),
+      addService: wrap(async (name, price, countsTowardFree = true) =>
+        dbAddService(name, price, countsTowardFree),
+      ),
+      updateService: wrap(async (id, name, price, countsTowardFree) =>
+        dbUpdateService(id, name, price, countsTowardFree),
+      ),
       removeService: wrap(async (id) => dbRemoveService(id)),
       addEmployee: wrap(async (name, employeeBranchId) => dbAddEmployee(name, employeeBranchId)),
       updateEmployee: wrap(async (id, name, employeeBranchId) =>

@@ -89,8 +89,7 @@ INSERT INTO payment_methods (name)
 SELECT v.name
 FROM (VALUES
   ('Наличные'),
-  ('Карта'),
-  ('Перевод (СБП)')
+  ('Карта')
 ) AS v(name)
 WHERE NOT EXISTS (SELECT 1 FROM payment_methods LIMIT 1);
 

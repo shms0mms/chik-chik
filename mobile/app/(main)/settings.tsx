@@ -4,6 +4,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   useWindowDimensions,
   View,
@@ -39,6 +40,7 @@ export default function SettingsScreen() {
   const [serviceModal, setServiceModal] = useState<{ mode: "add" | "edit"; item?: Service } | null>(null)
   const [serviceName, setServiceName] = useState("")
   const [servicePrice, setServicePrice] = useState("")
+  const [serviceCountsTowardFree, setServiceCountsTowardFree] = useState(true)
 
   const [employeeModal, setEmployeeModal] = useState<{ mode: "add" | "edit"; item?: Employee } | null>(null)
   const [employeeName, setEmployeeName] = useState("")
@@ -57,12 +59,14 @@ export default function SettingsScreen() {
   function openServiceAdd() {
     setServiceName("")
     setServicePrice("")
+    setServiceCountsTowardFree(true)
     setServiceModal({ mode: "add" })
   }
 
   function openServiceEdit(item: Service) {
     setServiceName(item.name)
     setServicePrice(String(item.price))
+    setServiceCountsTowardFree(item.countsTowardFree)
     setServiceModal({ mode: "edit", item })
   }
 
@@ -70,9 +74,14 @@ export default function SettingsScreen() {
     const price = Number(servicePrice)
     if (!serviceName.trim() || Number.isNaN(price) || price < 0) return
     if (serviceModal?.mode === "edit" && serviceModal.item) {
-      await store.updateService(serviceModal.item.id, serviceName.trim(), price)
+      await store.updateService(
+        serviceModal.item.id,
+        serviceName.trim(),
+        price,
+        serviceCountsTowardFree,
+      )
     } else {
-      await store.addService(serviceName.trim(), price)
+      await store.addService(serviceName.trim(), price, serviceCountsTowardFree)
     }
     setServiceModal(null)
   }
@@ -168,7 +177,10 @@ export default function SettingsScreen() {
                   key={s.id}
                   icon="cut-outline"
                   title={s.name}
-                  subtitle={formatMoney(s.price)}
+                  subtitle={
+                    formatMoney(s.price) +
+                    (s.countsTowardFree ? " · в бонусной программе" : " · без бонуса")
+                  }
                   onEdit={() => openServiceEdit(s)}
                   onDelete={() => setDeleteService(s)}
                   tablet={tablet}
@@ -192,7 +204,7 @@ export default function SettingsScreen() {
                     key={e.id}
                     icon="person-outline"
                     title={e.name}
-                    subtitle={`${branchName(e.branchId)} · ${count} стрижек`}
+                    subtitle={`${branchName(e.branchId)} · ${count} услуг`}
                     onEdit={() => openEmployeeEdit(e)}
                     onDelete={() => setDeleteEmployee(e)}
                     tablet={tablet}
@@ -247,7 +259,7 @@ export default function SettingsScreen() {
           <ModalInput
             value={serviceName}
             onChangeText={setServiceName}
-            placeholder="Например: Мужская стрижка"
+            placeholder="Например: Стрижка"
           />
         </ModalField>
         <ModalField label="Стоимость, ₽">
@@ -258,6 +270,19 @@ export default function SettingsScreen() {
             keyboardType="numeric"
           />
         </ModalField>
+        <View style={styles.switchRow}>
+          <View style={styles.switchText}>
+            <Text style={styles.switchLabel}>Считать в бонусную программу</Text>
+            <Text style={styles.switchHint}>
+              Если включено, услуга участвует в «каждая 6-я бесплатная» (обычно стрижки).
+            </Text>
+          </View>
+          <Switch
+            value={serviceCountsTowardFree}
+            onValueChange={setServiceCountsTowardFree}
+            trackColor={{ false: colors.border, true: colors.primary }}
+          />
+        </View>
       </AppModal>
 
       <AppModal
@@ -510,4 +535,13 @@ const styles = StyleSheet.create({
   branchChipActive: { backgroundColor: colors.accent, borderColor: colors.primary },
   branchChipText: { fontSize: 14, fontWeight: "600", color: colors.textMuted },
   branchChipTextActive: { color: colors.primary },
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 4,
+  },
+  switchText: { flex: 1, gap: 4 },
+  switchLabel: { fontSize: 14, fontWeight: "600", color: colors.text },
+  switchHint: { fontSize: 12, color: colors.textMuted, lineHeight: 16 },
 })

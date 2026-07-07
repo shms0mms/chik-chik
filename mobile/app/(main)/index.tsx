@@ -57,12 +57,12 @@ export default function HomeScreen() {
         <ScrollView contentContainerStyle={[styles.content, tablet && styles.contentTablet]}>
           <Text style={styles.section}>Сегодня</Text>
           <View style={[styles.statsRow, tablet && styles.statsRowTablet]}>
-            <StatCard icon="cut-outline" label="Стрижек" value={String(todayVisits.length)} />
+            <StatCard icon="cut-outline" label="Услуг" value={String(todayVisits.length)} />
             <StatCard icon="wallet-outline" label="Выручка" value={formatMoney(todayRevenue)} />
             <StatCard icon="gift-outline" label="Бесплатных" value={String(freeToday)} />
           </View>
 
-          <Text style={styles.section}>Стрижки по мастерам</Text>
+          <Text style={styles.section}>Услуги по мастерам</Text>
           <View style={styles.card}>
             {perEmployee.length === 0 ? (
               <Text style={styles.muted}>Нет мастеров</Text>
@@ -86,7 +86,7 @@ export default function HomeScreen() {
             {topClients.length === 0 ? (
               <View style={styles.empty}>
                 <Ionicons name="people-outline" size={32} color={colors.textMuted} />
-                <Text style={styles.muted}>Пока нет стрижек</Text>
+                <Text style={styles.muted}>Пока нет услуг</Text>
                 <Pressable style={styles.linkBtn} onPress={() => router.push("/(main)/clients")}>
                   <Text style={styles.linkText}>Перейти к клиентам</Text>
                 </Pressable>

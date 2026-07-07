@@ -20,7 +20,7 @@ export function AppHeader({ branchId }: { branchId: BranchId }) {
         </View>
         <View style={styles.titles}>
           <Text style={styles.title}>Чик Чик</Text>
-          <Text style={styles.subtitle}>Учёт клиентов и стрижек</Text>
+          <Text style={styles.subtitle}>Учёт клиентов и услуг</Text>
         </View>
         <Pressable style={styles.branchBtn} onPress={() => setMenuOpen(true)}>
           <Ionicons name="location-outline" size={16} color={colors.white} />

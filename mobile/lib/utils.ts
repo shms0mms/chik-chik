@@ -1,4 +1,4 @@
-import { FREE_EVERY, type BranchId, BRANCHES } from "./types"
+import { FREE_EVERY, type BranchId, BRANCHES, type Service, type Visit } from "./types"
 
 export function uid() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36)
@@ -8,13 +8,20 @@ export function branchName(id: BranchId) {
   return BRANCHES.find((b) => b.id === id)?.name ?? ""
 }
 
-export function untilFree(visitCount: number) {
-  const pos = visitCount % FREE_EVERY
+export function countQualifyingVisits(visits: Visit[], clientId: string, services: Service[]) {
+  const qualifying = new Set(
+    services.filter((s) => s.countsTowardFree).map((s) => s.id),
+  )
+  return visits.filter((v) => v.clientId === clientId && qualifying.has(v.serviceId)).length
+}
+
+export function untilFree(qualifyingVisitCount: number) {
+  const pos = qualifyingVisitCount % FREE_EVERY
   return pos === FREE_EVERY - 1 ? 0 : FREE_EVERY - 1 - pos
 }
 
-export function nextIsFree(visitCount: number) {
-  return (visitCount + 1) % FREE_EVERY === 0
+export function nextIsFree(qualifyingVisitCount: number) {
+  return (qualifyingVisitCount + 1) % FREE_EVERY === 0
 }
 
 export function normalizePhone(phone: string) {

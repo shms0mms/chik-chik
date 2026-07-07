@@ -116,6 +116,17 @@ Deno.serve(async (req) => {
       if (!id) throw new Error("User id required")
       if (id === user.id) throw new Error("Cannot delete yourself")
 
+      const { data: target } = await adminClient
+        .from("profiles")
+        .select("email")
+        .eq("id", id)
+        .maybeSingle()
+      const targetEmail = (target?.email ?? "").trim().toLowerCase()
+      const builtin = ["chikchik38@gmail.com", "parikmacher@chikchik.ru"]
+      if (builtin.includes(targetEmail)) {
+        throw new Error("Нельзя удалить встроенного пользователя")
+      }
+
       const { error } = await adminClient.auth.admin.deleteUser(id)
       if (error) throw error
 

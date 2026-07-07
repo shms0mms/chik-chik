@@ -12,6 +12,10 @@ export function canDeleteClient(user: User | null | undefined) {
   return isAdmin(user)
 }
 
+export function canDeleteVisit(user: User | null | undefined) {
+  return isAdmin(user)
+}
+
 export function canManageSettings(user: User | null | undefined) {
   return isAdmin(user)
 }

@@ -23,6 +23,7 @@ import { useAuth } from "@/lib/auth"
 import { canManageUsers, roleLabel } from "@/lib/permissions"
 import { colors } from "@/lib/theme"
 import type { AppRole, AppUser } from "@/lib/types"
+import { isBuiltinUser } from "@/lib/types"
 import { createAppUser, deleteAppUser, listAppUsers, updateAppUser } from "@/lib/users"
 import { isTablet } from "@/lib/utils"
 
@@ -139,7 +140,10 @@ export default function UsersScreen() {
       ) : (
         <ScrollView contentContainerStyle={[styles.content, tablet && styles.contentTablet]}>
           <Text style={styles.pageTitle}>Пользователи</Text>
-          <Text style={styles.hint}>Администратор и парикмахеры приложения</Text>
+          <Text style={styles.hint}>
+            Администратор управляет всем. Парикмахер — клиенты и услуги без удаления. Встроенные
+            учётные записи (админ и парикмахер по умолчанию) нельзя удалить.
+          </Text>
 
           {error ? (
             <View style={styles.errorBox}>
@@ -169,7 +173,7 @@ export default function UsersScreen() {
                   <Pressable style={styles.editBtn} onPress={() => openEdit(item)}>
                     <Ionicons name="create-outline" size={16} color={colors.primary} />
                   </Pressable>
-                  {item.id !== user?.id ? (
+                  {item.id !== user?.id && !isBuiltinUser(item.email) ? (
                     <Pressable style={styles.deleteBtn} onPress={() => setDeleteTarget(item)}>
                       <Ionicons name="trash-outline" size={16} color={colors.destructive} />
                     </Pressable>

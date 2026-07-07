@@ -15,6 +15,12 @@ export const BARBER_EMAIL = "parikmacher@chikchik.ru"
 export const BARBER_PASSWORD = "chikchik2026"
 export const BARBER_NAME = "Парикмахер"
 
+export const BUILTIN_USER_EMAILS = [ADMIN_EMAIL, BARBER_EMAIL] as const
+
+export function isBuiltinUser(email: string) {
+  return (BUILTIN_USER_EMAILS as readonly string[]).includes(email.trim().toLowerCase())
+}
+
 /** @deprecated use ADMIN_EMAIL */
 export const DEFAULT_EMAIL = ADMIN_EMAIL
 /** @deprecated use ADMIN_PASSWORD */
@@ -26,6 +32,8 @@ export type Service = {
   id: string
   name: string
   price: number
+  /** Участвует в программе «каждая 6-я бесплатная» */
+  countsTowardFree: boolean
 }
 
 export type Employee = {
