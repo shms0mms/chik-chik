@@ -1,4 +1,4 @@
-import { FREE_EVERY, type BranchId, BRANCHES, type Service, type Visit } from "./types"
+import { FREE_EVERY, type BranchId, BRANCHES, type Client, type Service, type Visit, SERVICE_CLIENT_PHONE } from "./types"
 
 export function uid() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36)
@@ -8,7 +8,22 @@ export function branchName(id: BranchId) {
   return BRANCHES.find((b) => b.id === id)?.name ?? ""
 }
 
-export function countQualifyingVisits(visits: Visit[], clientId: string, services: Service[]) {
+export function isServiceClient(client: Pick<Client, "phone" | "participatesInBonus">) {
+  return !client.participatesInBonus || client.phone === SERVICE_CLIENT_PHONE
+}
+
+export function formatClientPhone(client: Pick<Client, "phone" | "participatesInBonus">) {
+  if (isServiceClient(client)) return "без номера"
+  return formatPhone(client.phone)
+}
+
+export function countQualifyingVisits(
+  visits: Visit[],
+  clientId: string,
+  services: Service[],
+  client?: Pick<Client, "participatesInBonus" | "phone">,
+) {
+  if (client && isServiceClient(client)) return 0
   const qualifying = new Set(
     services.filter((s) => s.countsTowardFree).map((s) => s.id),
   )
@@ -24,15 +39,42 @@ export function nextIsFree(qualifyingVisitCount: number) {
   return (qualifyingVisitCount + 1) % FREE_EVERY === 0
 }
 
+export const PHONE_DIGITS = 11
+
+/** Приводит номер к виду 8XXXXXXXXXX (11 цифр). */
 export function normalizePhone(phone: string) {
-  return phone.replace(/[^\d+]/g, "")
+  let digits = phone.replace(/\D/g, "")
+  if (digits.length === 11 && digits[0] === "7") {
+    digits = "8" + digits.slice(1)
+  } else if (digits.length === 10 && digits[0] === "9") {
+    digits = "8" + digits
+  }
+  return digits.slice(0, PHONE_DIGITS)
+}
+
+export function isValidPhone(phone: string) {
+  const digits = normalizePhone(phone)
+  return /^8\d{10}$/.test(digits)
+}
+
+/** Маска ввода: 8 (XXX) XXX-XX-XX */
+export function formatPhoneInput(value: string) {
+  const digits = normalizePhone(value)
+  if (digits.length === 0) return ""
+  if (digits.length <= 1) return digits
+  if (digits.length <= 4) return `${digits[0]} (${digits.slice(1)}`
+  if (digits.length <= 7) return `${digits[0]} (${digits.slice(1, 4)}) ${digits.slice(4)}`
+  if (digits.length <= 9) {
+    return `${digits[0]} (${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`
+  }
+  return `${digits[0]} (${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7, 9)}-${digits.slice(9, 11)}`
 }
 
 export function formatPhone(phone: string) {
-  const digits = phone.replace(/\D/g, "")
-  if (digits.length === 11 && (digits[0] === "7" || digits[0] === "8")) {
+  const digits = normalizePhone(phone)
+  if (isValidPhone(digits)) {
     const d = digits.slice(1)
-    return `+7 (${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6, 8)}-${d.slice(8, 10)}`
+    return `8 (${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6, 8)}-${d.slice(8, 10)}`
   }
   return phone
 }

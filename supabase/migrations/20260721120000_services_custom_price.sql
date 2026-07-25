@@ -1,0 +1,2 @@
+ALTER TABLE services
+  ADD COLUMN IF NOT EXISTS allow_custom_price BOOLEAN NOT NULL DEFAULT false;

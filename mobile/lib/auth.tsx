@@ -7,7 +7,12 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { ADMIN_EMAIL, ADMIN_PASSWORD, type BranchId, type User } from "./types"
+import {
+  barberBranchForEmail,
+  matchBuiltinAccount,
+  type BranchId,
+  type User,
+} from "./types"
 import { fetchUserRole, initDatabase } from "./db"
 import { getSupabase, supabaseConfigured } from "./supabase"
 import * as storage from "./storage"
@@ -26,7 +31,7 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 async function loadUser(session: { user: { id: string; email?: string | null } }): Promise<User> {
-  const { role, name } = await fetchUserRole()
+  const { role, name } = await fetchUserRole(session.user.id)
   return {
     id: session.user.id,
     email: session.user.email ?? "",
@@ -35,10 +40,55 @@ async function loadUser(session: { user: { id: string; email?: string | null } }
   }
 }
 
+async function persistBranch(id: BranchId | null) {
+  if (id) await storage.setItem(BRANCH_KEY, id)
+  else await storage.removeItem(BRANCH_KEY)
+}
+
+async function bootstrapBuiltinAccount(
+  supabase: ReturnType<typeof getSupabase>,
+  email: string,
+  password: string,
+) {
+  const signUp = await supabase.auth.signUp({ email, password })
+  if (!signUp.error && signUp.data.session) {
+    return { data: signUp.data, error: null as null }
+  }
+  if (!signUp.error && signUp.data.user) {
+    return supabase.auth.signInWithPassword({ email, password })
+  }
+  if (
+    signUp.error &&
+    (signUp.error.message.includes("already registered") ||
+      signUp.error.message.includes("already been registered"))
+  ) {
+    return {
+      data: { session: null, user: null },
+      error: {
+        message:
+          "Аккаунт есть, но пароль неверный. Запустите: pnpm run db:reset-password",
+      },
+    }
+  }
+  return { data: signUp.data, error: signUp.error }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [user, setUser] = useState<User | null>(null)
   const [branchId, setBranchIdState] = useState<BranchId | null>(null)
+
+  const applyBranchForUser = useCallback(async (nextUser: User, storedBranch: string | null) => {
+    const fixedBranch = barberBranchForEmail(nextUser.email)
+    if (fixedBranch) {
+      await persistBranch(fixedBranch)
+      setBranchIdState(fixedBranch)
+      return
+    }
+    if (storedBranch === "vampilova" || storedBranch === "shelekhov") {
+      setBranchIdState(storedBranch)
+    }
+  }, [])
 
   useEffect(() => {
     if (!supabaseConfigured) {
@@ -56,9 +106,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!mounted) return
         if (data.session) {
           await initDatabase()
-          setUser(await loadUser(data.session))
-        }
-        if (branch === "vampilova" || branch === "shelekhov") {
+          const nextUser = await loadUser(data.session)
+          setUser(nextUser)
+          await applyBranchForUser(nextUser, branch)
+        } else if (branch === "vampilova" || branch === "shelekhov") {
           setBranchIdState(branch)
         }
       } catch {
@@ -68,21 +119,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })()
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return
       if (!session) {
         setUser(null)
         return
       }
-      void loadUser(session).then((next) => {
-        if (mounted) setUser(next)
-      })
+      if (event === "INITIAL_SESSION") return
+      void (async () => {
+        try {
+          const nextUser = await loadUser(session)
+          if (!mounted) return
+          setUser(nextUser)
+          const branch = await storage.getItem(BRANCH_KEY)
+          await applyBranchForUser(nextUser, branch)
+        } catch {
+          /* сессия ещё не готова на web */
+        }
+      })()
     })
 
     return () => {
       mounted = false
       sub.subscription.unsubscribe()
     }
-  }, [])
+  }, [applyBranchForUser])
 
   const login = useCallback(async (email: string, password: string) => {
     if (!supabaseConfigured) {
@@ -98,37 +159,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (
       error?.message.toLowerCase().includes("invalid login credentials") &&
-      trimmed === ADMIN_EMAIL &&
-      password === ADMIN_PASSWORD
+      matchBuiltinAccount(trimmed, password)
     ) {
-      const signUp = await supabase.auth.signUp({ email: trimmed, password })
-      if (!signUp.error && signUp.data.session) {
-        data = signUp.data
-        error = null
-      } else if (!signUp.error && signUp.data.user) {
-        const retry = await supabase.auth.signInWithPassword({ email: trimmed, password })
-        data = retry.data
-        error = retry.error
-      } else if (signUp.error) {
-        return {
-          ok: false,
-          error:
-            signUp.error.message.includes("already registered") ||
-            signUp.error.message.includes("already been registered")
-              ? "Аккаунт есть, но пароль неверный. Сбросьте пароль в Supabase → Authentication → Users."
-              : signUp.error.message,
-        }
-      }
+      const boot = await bootstrapBuiltinAccount(supabase, trimmed, password)
+      data = boot.data
+      error = boot.error
     }
 
     if (error || !data?.session) {
       const msg = error?.message ?? ""
       if (msg.toLowerCase().includes("invalid login credentials")) {
-        return {
-          ok: false,
-          error:
-            "Пользователь не найден. Запустите pnpm run db:setup или отключите Confirm email в Supabase.",
-        }
+        return { ok: false, error: "Неверная почта или пароль" }
       }
       if (msg.toLowerCase().includes("email not confirmed")) {
         return {
@@ -141,7 +182,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       await initDatabase()
-      setUser(await loadUser(data.session))
+      const nextUser = await loadUser(data.session)
+      setUser(nextUser)
+      await applyBranchForUser(nextUser, null)
     } catch (e) {
       return {
         ok: false,
@@ -150,7 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     return { ok: true }
-  }, [])
+  }, [applyBranchForUser])
 
   const logout = useCallback(async () => {
     if (!supabaseConfigured) return
@@ -161,11 +204,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setBranchIdState(null)
   }, [])
 
-  const setBranch = useCallback(async (id: BranchId | null) => {
-    if (id) await storage.setItem(BRANCH_KEY, id)
-    else await storage.removeItem(BRANCH_KEY)
-    setBranchIdState(id)
-  }, [])
+  const setBranch = useCallback(
+    async (id: BranchId | null) => {
+      if (user) {
+        const fixedBranch = barberBranchForEmail(user.email)
+        if (fixedBranch) {
+          await persistBranch(fixedBranch)
+          setBranchIdState(fixedBranch)
+          return
+        }
+      }
+      await persistBranch(id)
+      setBranchIdState(id)
+    },
+    [user],
+  )
 
   const value = useMemo(
     () => ({ ready, user, branchId, login, logout, setBranch }),

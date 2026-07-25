@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "mobile": "pnpm --filter mobile start",
+    "mobile:web": "pnpm --filter mobile exec expo start --web",
     "mobile:android": "pnpm --filter mobile start",
     "mobile:dev": "pnpm --filter mobile start",
     "mobile:emulator": "powershell -ExecutionPolicy Bypass -File scripts/start-emulator.ps1",

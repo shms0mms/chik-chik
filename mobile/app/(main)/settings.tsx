@@ -41,6 +41,7 @@ export default function SettingsScreen() {
   const [serviceName, setServiceName] = useState("")
   const [servicePrice, setServicePrice] = useState("")
   const [serviceCountsTowardFree, setServiceCountsTowardFree] = useState(true)
+  const [serviceAllowCustomPrice, setServiceAllowCustomPrice] = useState(false)
 
   const [employeeModal, setEmployeeModal] = useState<{ mode: "add" | "edit"; item?: Employee } | null>(null)
   const [employeeName, setEmployeeName] = useState("")
@@ -60,6 +61,7 @@ export default function SettingsScreen() {
     setServiceName("")
     setServicePrice("")
     setServiceCountsTowardFree(true)
+    setServiceAllowCustomPrice(false)
     setServiceModal({ mode: "add" })
   }
 
@@ -67,6 +69,7 @@ export default function SettingsScreen() {
     setServiceName(item.name)
     setServicePrice(String(item.price))
     setServiceCountsTowardFree(item.countsTowardFree)
+    setServiceAllowCustomPrice(item.allowCustomPrice)
     setServiceModal({ mode: "edit", item })
   }
 
@@ -79,9 +82,15 @@ export default function SettingsScreen() {
         serviceName.trim(),
         price,
         serviceCountsTowardFree,
+        serviceAllowCustomPrice,
       )
     } else {
-      await store.addService(serviceName.trim(), price, serviceCountsTowardFree)
+      await store.addService(
+        serviceName.trim(),
+        price,
+        serviceCountsTowardFree,
+        serviceAllowCustomPrice,
+      )
     }
     setServiceModal(null)
   }
@@ -179,7 +188,8 @@ export default function SettingsScreen() {
                   title={s.name}
                   subtitle={
                     formatMoney(s.price) +
-                    (s.countsTowardFree ? " · в бонусной программе" : " · без бонуса")
+                    (s.countsTowardFree ? " · в бонусной программе" : " · без бонуса") +
+                    (s.allowCustomPrice ? " · произвольная цена" : "")
                   }
                   onEdit={() => openServiceEdit(s)}
                   onDelete={() => setDeleteService(s)}
@@ -270,6 +280,19 @@ export default function SettingsScreen() {
             keyboardType="numeric"
           />
         </ModalField>
+        <View style={styles.switchRow}>
+          <View style={styles.switchText}>
+            <Text style={styles.switchLabel}>Произвольная цена</Text>
+            <Text style={styles.switchHint}>
+              При записи можно вручную указать любую сумму (только цифры).
+            </Text>
+          </View>
+          <Switch
+            value={serviceAllowCustomPrice}
+            onValueChange={setServiceAllowCustomPrice}
+            trackColor={{ false: colors.border, true: colors.primary }}
+          />
+        </View>
         <View style={styles.switchRow}>
           <View style={styles.switchText}>
             <Text style={styles.switchLabel}>Считать в бонусную программу</Text>

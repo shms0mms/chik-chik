@@ -4,13 +4,17 @@ import { Ionicons } from "@expo/vector-icons"
 import { router } from "expo-router"
 import { BranchMenu } from "@/components/BranchMenu"
 import { useAuth } from "@/lib/auth"
+import { useStore } from "@/lib/store"
+import { barberBranchForEmail } from "@/lib/types"
 import { branchName } from "@/lib/utils"
 import type { BranchId } from "@/lib/types"
 import { colors } from "@/lib/theme"
 
 export function AppHeader({ branchId }: { branchId: BranchId }) {
-  const { setBranch, logout } = useAuth()
+  const { user, setBranch, logout } = useAuth()
+  const store = useStore()
   const [menuOpen, setMenuOpen] = useState(false)
+  const barberLocked = Boolean(user && barberBranchForEmail(user.email))
 
   return (
     <>
@@ -22,16 +26,25 @@ export function AppHeader({ branchId }: { branchId: BranchId }) {
           <Text style={styles.title}>Чик Чик</Text>
           <Text style={styles.subtitle}>Учёт клиентов и услуг</Text>
         </View>
-        <Pressable style={styles.branchBtn} onPress={() => setMenuOpen(true)}>
-          <Ionicons name="location-outline" size={16} color={colors.white} />
-          <Text style={styles.branchText}>{branchName(branchId)}</Text>
-          <Ionicons name="chevron-down" size={16} color={colors.white} />
-        </Pressable>
+        {barberLocked ? (
+          <Pressable style={styles.branchStatic} onPress={() => setMenuOpen(true)}>
+            <Ionicons name="location-outline" size={16} color={colors.white} />
+            <Text style={styles.branchText}>{branchName(branchId)}</Text>
+          </Pressable>
+        ) : (
+          <Pressable style={styles.branchBtn} onPress={() => setMenuOpen(true)}>
+            <Ionicons name="location-outline" size={16} color={colors.white} />
+            <Text style={styles.branchText}>{branchName(branchId)}</Text>
+            <Ionicons name="chevron-down" size={16} color={colors.white} />
+          </Pressable>
+        )}
       </View>
 
       <BranchMenu
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
+        onRefresh={store.refresh}
+        showSwitchBranch={!barberLocked}
         onSwitchBranch={async () => {
           setMenuOpen(false)
           await setBranch(null)
@@ -84,6 +97,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 10,
+  },
+  branchStatic: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
   branchText: {
     color: colors.white,

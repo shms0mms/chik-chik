@@ -122,7 +122,12 @@ Deno.serve(async (req) => {
         .eq("id", id)
         .maybeSingle()
       const targetEmail = (target?.email ?? "").trim().toLowerCase()
-      const builtin = ["chikchik38@gmail.com", "parikmacher@chikchik.ru"]
+      const builtin = [
+        "chikchik38@gmail.com",
+        "vampilova.tablet@chikchik.ru",
+        "shelekhov.tablet@chikchik.ru",
+        "parikmacher@chikchik.ru",
+      ]
       if (builtin.includes(targetEmail)) {
         throw new Error("Нельзя удалить встроенного пользователя")
       }

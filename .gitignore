@@ -1,0 +1,34 @@
+# dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+dist/
+
+# Expo
+.expo/
+
+# env
+.env
+.env*.local
+mobile/.env
+
+# debug / OS
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.DS_Store
+*.pem
+
+# TypeScript
+next-env.d.ts
+*.tsbuildinfo
+
+# IDE
+.idea/
+.vscode/
+
+# native builds
+mobile/ios/
+mobile/android/

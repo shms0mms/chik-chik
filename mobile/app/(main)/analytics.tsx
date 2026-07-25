@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +12,8 @@ import { Redirect } from "expo-router"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { AppHeader } from "@/components/AppHeader"
 import { DateRangeCalendar } from "@/components/DateRangeCalendar"
+import { VisitBreakdownModal } from "@/components/VisitBreakdownModal"
+import { ClientBreakdownModal } from "@/components/ClientBreakdownModal"
 import {
   SimpleBarChart,
   SimpleBreakdownChart,
@@ -28,6 +31,8 @@ import {
 } from "@/lib/utils"
 import { colors } from "@/lib/theme"
 
+type BreakdownKind = "all" | "paid" | "free" | "clients" | null
+
 export default function AnalyticsScreen() {
   const { branchId, user } = useAuth()
   const store = useStore()
@@ -36,9 +41,19 @@ export default function AnalyticsScreen() {
 
   const [rangeFrom, setRangeFrom] = useState(() => getBusinessWeekStart())
   const [rangeTo, setRangeTo] = useState(() => endOfDay(new Date()))
+  const [breakdown, setBreakdown] = useState<BreakdownKind>(null)
+
+  const periodClients = useMemo(
+    () => store.clients.filter((c) => isInDateRange(c.createdAt, rangeFrom, rangeTo)),
+    [store.clients, rangeFrom, rangeTo],
+  )
+
+  const periodVisits = useMemo(
+    () => store.visits.filter((v) => isInDateRange(v.createdAt, rangeFrom, rangeTo)),
+    [store.visits, rangeFrom, rangeTo],
+  )
 
   const analytics = useMemo(() => {
-    const periodVisits = store.visits.filter((v) => isInDateRange(v.createdAt, rangeFrom, rangeTo))
     const paidVisits = periodVisits.filter((v) => !v.free)
     const revenue = paidVisits.reduce((s, v) => s + v.price, 0)
     const freeCount = periodVisits.filter((v) => v.free).length
@@ -69,11 +84,30 @@ export default function AnalyticsScreen() {
       freeCount,
       paidCount: paidVisits.length,
       totalCuts: periodVisits.length,
+      newClients: periodClients.length,
       byPayment,
       byEmployee,
       pieColors,
     }
-  }, [store.visits, store.paymentMethods, store.employees, rangeFrom, rangeTo])
+  }, [periodVisits, periodClients, store.paymentMethods, store.employees])
+
+  const breakdownVisits = useMemo(() => {
+    if (breakdown === "paid") return periodVisits.filter((v) => !v.free)
+    if (breakdown === "free") return periodVisits.filter((v) => v.free)
+    if (breakdown === "all") return periodVisits
+    return []
+  }, [breakdown, periodVisits])
+
+  const breakdownTitle =
+    breakdown === "all"
+      ? "Все услуги за период"
+      : breakdown === "paid"
+        ? "Платные услуги за период"
+        : breakdown === "free"
+          ? "Бесплатные услуги за период"
+          : breakdown === "clients"
+            ? "Новые клиенты за период"
+            : ""
 
   if (!canManageSettings(user)) return <Redirect href="/(main)/clients" />
   if (!branchId) return null
@@ -102,9 +136,26 @@ export default function AnalyticsScreen() {
 
           <View style={[styles.statsRow, tablet && styles.statsRowTablet]}>
             <MiniStat label="Выручка" value={formatMoney(analytics.revenue)} />
-            <MiniStat label="Услуг" value={String(analytics.totalCuts)} />
-            <MiniStat label="Платных" value={String(analytics.paidCount)} />
-            <MiniStat label="Бесплатных" value={String(analytics.freeCount)} />
+            <MiniStat
+              label="Услуг"
+              value={String(analytics.totalCuts)}
+              onPress={() => setBreakdown("all")}
+            />
+            <MiniStat
+              label="Платных"
+              value={String(analytics.paidCount)}
+              onPress={() => setBreakdown("paid")}
+            />
+            <MiniStat
+              label="Бесплатных"
+              value={String(analytics.freeCount)}
+              onPress={() => setBreakdown("free")}
+            />
+            <MiniStat
+              label="Новых клиентов"
+              value={String(analytics.newClients)}
+              onPress={() => setBreakdown("clients")}
+            />
           </View>
 
           <ChartCard title="Оплата по способам">
@@ -162,16 +213,48 @@ export default function AnalyticsScreen() {
           )}
         </ScrollView>
       )}
+
+      <VisitBreakdownModal
+        visible={breakdown === "all" || breakdown === "paid" || breakdown === "free"}
+        title={breakdownTitle}
+        visits={breakdownVisits}
+        onClose={() => setBreakdown(null)}
+      />
+
+      <ClientBreakdownModal
+        visible={breakdown === "clients"}
+        title={breakdownTitle}
+        clients={periodClients}
+        onClose={() => setBreakdown(null)}
+      />
     </SafeAreaView>
   )
 }
 
-function MiniStat({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.miniStat}>
+function MiniStat({
+  label,
+  value,
+  onPress,
+}: {
+  label: string
+  value: string
+  onPress?: () => void
+}) {
+  const content = (
+    <>
       <Text style={styles.miniValue}>{value}</Text>
       <Text style={styles.muted}>{label}</Text>
-    </View>
+    </>
+  )
+
+  if (!onPress) {
+    return <View style={styles.miniStat}>{content}</View>
+  }
+
+  return (
+    <Pressable style={styles.miniStat} onPress={onPress}>
+      {content}
+    </Pressable>
   )
 }
 

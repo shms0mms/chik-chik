@@ -35,9 +35,15 @@ const ADMIN_EMAIL = (env.ADMIN_EMAIL ?? "chikchik38@gmail.com").toLowerCase()
 const ADMIN_PASSWORD = env.ADMIN_PASSWORD ?? "akzirtskihc83"
 const ADMIN_NAME = env.ADMIN_NAME ?? "Администратор"
 
-const BARBER_EMAIL = (env.BARBER_EMAIL ?? "parikmacher@chikchik.ru").toLowerCase()
-const BARBER_PASSWORD = env.BARBER_PASSWORD ?? "chikchik2026"
-const BARBER_NAME = env.BARBER_NAME ?? "Парикмахер"
+const BARBER_VAMPILOVA_EMAIL = (env.BARBER_VAMPILOVA_EMAIL ?? "vampilova.tablet@chikchik.ru").toLowerCase()
+const BARBER_VAMPILOVA_PASSWORD = env.BARBER_VAMPILOVA_PASSWORD ?? "planwamp2026"
+const BARBER_VAMPILOVA_NAME = env.BARBER_VAMPILOVA_NAME ?? "Планшет · Вампилова"
+
+const BARBER_SHELEKHOV_EMAIL = (env.BARBER_SHELEKHOV_EMAIL ?? "shelekhov.tablet@chikchik.ru").toLowerCase()
+const BARBER_SHELEKHOV_PASSWORD = env.BARBER_SHELEKHOV_PASSWORD ?? "planshel2026"
+const BARBER_SHELEKHOV_NAME = env.BARBER_SHELEKHOV_NAME ?? "Планшет · Шелехов"
+
+const LEGACY_BARBER_EMAIL = "parikmacher@chikchik.ru"
 
 if (!url || !serviceKey) {
   console.error(
@@ -131,6 +137,48 @@ async function applyProfileFixMigration() {
   return ok
 }
 
+async function applyServicesCustomPriceMigration() {
+  const ok = await applySqlFile(
+    "supabase/migrations/20260721120000_services_custom_price.sql",
+    "Services custom price",
+  )
+  if (!ok) {
+    console.warn(
+      "\nМиграция произвольной цены — выполните SQL в Supabase → SQL Editor:\n" +
+        "  supabase/migrations/20260721120000_services_custom_price.sql\n",
+    )
+  }
+  return ok
+}
+
+async function applyClientsPhoneUniqueMigration() {
+  const ok = await applySqlFile(
+    "supabase/migrations/20260723120000_clients_phone_unique.sql",
+    "Clients phone unique",
+  )
+  if (!ok) {
+    console.warn(
+      "\nМиграция уникальности телефона — выполните SQL в Supabase → SQL Editor:\n" +
+        "  supabase/migrations/20260723120000_clients_phone_unique.sql\n",
+    )
+  }
+  return ok
+}
+
+async function applyServiceGuestMigration() {
+  const ok = await applySqlFile(
+    "supabase/migrations/20260725120000_clients_service_guest.sql",
+    "Service guest client",
+  )
+  if (!ok) {
+    console.warn(
+      "\nМиграция гостевого клиента — выполните SQL в Supabase → SQL Editor:\n" +
+        "  supabase/migrations/20260725120000_clients_service_guest.sql\n",
+    )
+  }
+  return ok
+}
+
 async function ensureAppUser(admin, { email, password, name, role }) {
   const { data: list, error: listErr } = await admin.auth.admin.listUsers()
   if (listErr) {
@@ -180,6 +228,15 @@ async function ensureAppUser(admin, { email, password, name, role }) {
   }
 }
 
+async function removeLegacyBarber(admin) {
+  const { data: list } = await admin.auth.admin.listUsers()
+  const legacy = list?.users?.filter((u) => u.email?.toLowerCase() === LEGACY_BARBER_EMAIL) ?? []
+  for (const user of legacy) {
+    await admin.auth.admin.deleteUser(user.id)
+    console.log("Removed legacy barber:", LEGACY_BARBER_EMAIL)
+  }
+}
+
 async function ensureUsers() {
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } })
   await ensureAppUser(admin, {
@@ -189,17 +246,25 @@ async function ensureUsers() {
     role: "admin",
   })
   await ensureAppUser(admin, {
-    email: BARBER_EMAIL,
-    password: BARBER_PASSWORD,
-    name: BARBER_NAME,
+    email: BARBER_VAMPILOVA_EMAIL,
+    password: BARBER_VAMPILOVA_PASSWORD,
+    name: BARBER_VAMPILOVA_NAME,
     role: "barber",
   })
+  await ensureAppUser(admin, {
+    email: BARBER_SHELEKHOV_EMAIL,
+    password: BARBER_SHELEKHOV_PASSWORD,
+    name: BARBER_SHELEKHOV_NAME,
+    role: "barber",
+  })
+  await removeLegacyBarber(admin)
 
   if (anonKey) {
     const client = createClient(url, anonKey)
     for (const creds of [
       { email: ADMIN_EMAIL, password: ADMIN_PASSWORD, label: "admin" },
-      { email: BARBER_EMAIL, password: BARBER_PASSWORD, label: "barber" },
+      { email: BARBER_VAMPILOVA_EMAIL, password: BARBER_VAMPILOVA_PASSWORD, label: "barber-vampilova" },
+      { email: BARBER_SHELEKHOV_EMAIL, password: BARBER_SHELEKHOV_PASSWORD, label: "barber-shelekhov" },
     ]) {
       const { error: signInErr } = await client.auth.signInWithPassword(creds)
       if (signInErr) {
@@ -217,14 +282,18 @@ async function ensureUsers() {
 const schemaOk = await applySchema()
 const rolesOk = await applyRolesMigration()
 const profileFixOk = await applyProfileFixMigration()
+const customPriceOk = await applyServicesCustomPriceMigration()
+const phoneUniqueOk = await applyClientsPhoneUniqueMigration()
+const serviceGuestOk = await applyServiceGuestMigration()
 await ensureUsers()
 
 console.log("\n--- Аккаунты ---")
-console.log("Админ:      ", ADMIN_EMAIL, "/", ADMIN_PASSWORD)
-console.log("Парикмахер:", BARBER_EMAIL, "/", BARBER_PASSWORD)
+console.log("Админ:              ", ADMIN_EMAIL, "/", ADMIN_PASSWORD)
+console.log("Планшет Вампилова:  ", BARBER_VAMPILOVA_EMAIL, "/", BARBER_VAMPILOVA_PASSWORD)
+console.log("Планшет Шелехов:    ", BARBER_SHELEKHOV_EMAIL, "/", BARBER_SHELEKHOV_PASSWORD)
 console.log("\nДля вкладки «Пользователи» разверните Edge Function:")
 console.log("  pnpm run db:deploy-functions\n")
 
-if (!schemaOk || !rolesOk || !profileFixOk) {
+if (!schemaOk || !rolesOk || !profileFixOk || !customPriceOk || !phoneUniqueOk || !serviceGuestOk) {
   console.log("Если миграции не применились — выполните SQL в Supabase SQL Editor.\n")
 }

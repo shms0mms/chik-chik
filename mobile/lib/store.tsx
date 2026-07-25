@@ -8,15 +8,18 @@ import {
   type ReactNode,
 } from "react"
 import type { BranchId, Client, Employee, PaymentMethod, Service, Visit } from "./types"
+import { normalizeVisitPayments, visiblePaymentMethods } from "./payments"
 import {
   addClient as dbAddClient,
   addEmployee as dbAddEmployee,
   addPaymentMethod as dbAddPaymentMethod,
   addService as dbAddService,
   addVisit as dbAddVisit,
+  addVisits as dbAddVisits,
+  cleanupSbpPayments,
+  fetchAllPaymentMethods,
   getClients,
   getEmployees,
-  getPaymentMethods,
   getServices,
   getVisits,
   removeClient as dbRemoveClient,
@@ -38,12 +41,18 @@ type StoreContextValue = {
   clients: Client[]
   visits: Visit[]
   refresh: () => Promise<void>
-  addService: (name: string, price: number, countsTowardFree?: boolean) => Promise<void>
+  addService: (
+    name: string,
+    price: number,
+    countsTowardFree?: boolean,
+    allowCustomPrice?: boolean,
+  ) => Promise<void>
   updateService: (
     id: string,
     name: string,
     price: number,
     countsTowardFree: boolean,
+    allowCustomPrice: boolean,
   ) => Promise<void>
   removeService: (id: string) => Promise<void>
   addEmployee: (name: string, employeeBranchId: BranchId) => Promise<void>
@@ -55,6 +64,7 @@ type StoreContextValue = {
   addClient: (name: string, phone: string) => Promise<string>
   removeClient: (id: string) => Promise<void>
   addVisit: (visit: Omit<Visit, "id" | "createdAt" | "branchId">) => Promise<void>
+  addVisits: (visits: Omit<Visit, "id" | "createdAt" | "branchId">[]) => Promise<void>
   removeVisit: (id: string) => Promise<void>
 }
 
@@ -78,18 +88,19 @@ export function StoreProvider({
   const refresh = useCallback(async () => {
     try {
       setLoadError(null)
-      const [s, e, p, c, v] = await Promise.all([
+      await cleanupSbpPayments().catch(() => {})
+      const [s, e, allPayments, c, v] = await Promise.all([
         getServices(),
         getEmployees(branchId),
-        getPaymentMethods(),
+        fetchAllPaymentMethods(),
         getClients(branchId),
         getVisits(branchId),
       ])
       setServices(s)
       setEmployees(e)
-      setPaymentMethods(p)
+      setPaymentMethods(visiblePaymentMethods(allPayments))
       setClients(c)
-      setVisits(v)
+      setVisits(normalizeVisitPayments(v, allPayments))
       setReady(true)
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Ошибка загрузки данных"
@@ -119,11 +130,11 @@ export function StoreProvider({
       clients,
       visits,
       refresh,
-      addService: wrap(async (name, price, countsTowardFree = true) =>
-        dbAddService(name, price, countsTowardFree),
+      addService: wrap(async (name, price, countsTowardFree = true, allowCustomPrice = false) =>
+        dbAddService(name, price, countsTowardFree, allowCustomPrice),
       ),
-      updateService: wrap(async (id, name, price, countsTowardFree) =>
-        dbUpdateService(id, name, price, countsTowardFree),
+      updateService: wrap(async (id, name, price, countsTowardFree, allowCustomPrice) =>
+        dbUpdateService(id, name, price, countsTowardFree, allowCustomPrice),
       ),
       removeService: wrap(async (id) => dbRemoveService(id)),
       addEmployee: wrap(async (name, employeeBranchId) => dbAddEmployee(name, employeeBranchId)),
@@ -141,6 +152,7 @@ export function StoreProvider({
       },
       removeClient: wrap(async (id) => dbRemoveClient(id)),
       addVisit: wrap(async (visit) => dbAddVisit(visit, branchId)),
+      addVisits: wrap(async (visits) => dbAddVisits(visits, branchId)),
       removeVisit: wrap(async (id) => dbRemoveVisit(id)),
     }),
     [ready, loadError, services, employees, paymentMethods, clients, visits, refresh, branchId],

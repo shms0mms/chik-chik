@@ -1,4 +1,7 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewStyle } from "react-native"
+import { useState } from "react"
+import { Modal, Pressable, StyleSheet, Text, TextInput, View, ActivityIndicator, type ViewStyle } from "react-native"
+import { Ionicons } from "@expo/vector-icons"
+import { ScrollView } from "react-native-gesture-handler"
 import { colors } from "@/lib/theme"
 
 type AppModalProps = {
@@ -8,23 +11,52 @@ type AppModalProps = {
   children: React.ReactNode
   footer?: React.ReactNode
   wide?: boolean
+  /** false — дочерний компонент сам скроллит (FlatList и т.п.) */
+  scroll?: boolean
 }
 
-export function AppModal({ visible, title, onClose, children, footer, wide }: AppModalProps) {
+export function AppModal({
+  visible,
+  title,
+  onClose,
+  children,
+  footer,
+  wide,
+  scroll = true,
+}: AppModalProps) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable
-          style={[styles.sheet, wide && styles.sheetWide]}
-          onPress={(e) => e.stopPropagation()}
-        >
-          <Text style={styles.title}>{title}</Text>
-          <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
-            {children}
-          </ScrollView>
+      <View style={styles.backdrop}>
+        <Pressable style={styles.backdropPress} onPress={onClose} accessibilityRole="button" />
+        <View style={[styles.sheet, wide && styles.sheetWide]}>
+          <View style={styles.titleRow}>
+            <Text style={styles.title}>{title}</Text>
+            <Pressable
+              style={styles.closeBtn}
+              onPress={onClose}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="Закрыть"
+            >
+              <Ionicons name="close" size={22} color={colors.textMuted} />
+            </Pressable>
+          </View>
+          {scroll ? (
+            <ScrollView
+              style={styles.body}
+              contentContainerStyle={styles.bodyContent}
+              keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled
+              showsVerticalScrollIndicator
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            <View style={styles.body}>{children}</View>
+          )}
           {footer ? <View style={styles.footer}>{footer}</View> : null}
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   )
 }
@@ -50,6 +82,18 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
+  const [loading, setLoading] = useState(false)
+
+  async function handleConfirm() {
+    if (loading) return
+    setLoading(true)
+    try {
+      await onConfirm()
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <AppModal
       visible={visible}
@@ -57,14 +101,23 @@ export function ConfirmModal({
       onClose={onCancel}
       footer={
         <View style={styles.footerRow}>
-          <Pressable style={[styles.btn, styles.btnOutline]} onPress={onCancel}>
+          <Pressable
+            style={[styles.btn, styles.btnOutline, loading && styles.btnDisabled]}
+            onPress={onCancel}
+            disabled={loading}
+          >
             <Text style={styles.btnOutlineText}>{cancelLabel}</Text>
           </Pressable>
           <Pressable
-            style={[styles.btn, destructive ? styles.btnDanger : styles.btnPrimary]}
-            onPress={onConfirm}
+            style={[styles.btn, destructive ? styles.btnDanger : styles.btnPrimary, loading && styles.btnDisabled]}
+            onPress={handleConfirm}
+            disabled={loading}
           >
-            <Text style={styles.btnPrimaryText}>{confirmLabel}</Text>
+            {loading ? (
+              <ActivityIndicator color={colors.white} size="small" />
+            ) : (
+              <Text style={styles.btnPrimaryText}>{confirmLabel}</Text>
+            )}
           </Pressable>
         </View>
       }
@@ -101,24 +154,35 @@ export function ModalFooterButtons({
   confirmLabel = "Сохранить",
   cancelLabel = "Отмена",
   confirmDisabled,
+  loading = false,
 }: {
   onCancel: () => void
   onConfirm: () => void
   confirmLabel?: string
   cancelLabel?: string
   confirmDisabled?: boolean
+  loading?: boolean
 }) {
+  const disabled = confirmDisabled || loading
   return (
     <View style={styles.footerRow}>
-      <Pressable style={[styles.btn, styles.btnOutline]} onPress={onCancel}>
+      <Pressable
+        style={[styles.btn, styles.btnOutline, loading && styles.btnDisabled]}
+        onPress={onCancel}
+        disabled={loading}
+      >
         <Text style={styles.btnOutlineText}>{cancelLabel}</Text>
       </Pressable>
       <Pressable
-        style={[styles.btn, styles.btnPrimary, confirmDisabled && styles.btnDisabled]}
+        style={[styles.btn, styles.btnPrimary, disabled && styles.btnDisabled]}
         onPress={onConfirm}
-        disabled={confirmDisabled}
+        disabled={disabled}
       >
-        <Text style={styles.btnPrimaryText}>{confirmLabel}</Text>
+        {loading ? (
+          <ActivityIndicator color={colors.white} size="small" />
+        ) : (
+          <Text style={styles.btnPrimaryText}>{confirmLabel}</Text>
+        )}
       </Pressable>
     </View>
   )
@@ -132,6 +196,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 20,
   },
+  backdropPress: {
+    ...StyleSheet.absoluteFillObject,
+  },
   sheet: {
     width: "100%",
     maxWidth: 420,
@@ -139,18 +206,40 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderRadius: 20,
     padding: 20,
+    flexDirection: "column",
+    zIndex: 1,
   },
   sheetWide: {
     maxWidth: 520,
   },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 12,
+    flexShrink: 0,
+  },
   title: {
+    flex: 1,
     fontSize: 18,
     fontWeight: "700",
     color: colors.text,
-    marginBottom: 12,
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.secondary,
   },
   body: {
-    maxHeight: 360,
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  bodyContent: {
+    paddingBottom: 4,
   },
   message: {
     fontSize: 15,

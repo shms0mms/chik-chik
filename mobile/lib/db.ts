@@ -1,6 +1,9 @@
 import type { PostgrestError } from "@supabase/supabase-js"
 import type { AppRole, BranchId, Client, Employee, PaymentMethod, Service, Visit } from "./types"
+import { SERVICE_CLIENT_NAME, SERVICE_CLIENT_PHONE } from "./types"
+import { isSbpPaymentName, visiblePaymentMethods } from "./payments"
 import { supabase } from "./supabase"
+import { isValidPhone, normalizePhone } from "./utils"
 
 function throwIf(error: PostgrestError | null) {
   if (error) throw new Error(error.message)
@@ -11,12 +14,14 @@ function mapService(row: {
   name: string
   price: number | string
   counts_toward_free?: boolean
+  allow_custom_price?: boolean
 }): Service {
   return {
     id: row.id,
     name: row.name,
     price: Number(row.price),
     countsTowardFree: row.counts_toward_free ?? true,
+    allowCustomPrice: row.allow_custom_price ?? false,
   }
 }
 
@@ -34,6 +39,7 @@ function mapClient(row: {
   phone: string
   branch_id: BranchId
   created_at: string
+  participates_in_bonus?: boolean
 }): Client {
   return {
     id: row.id,
@@ -41,6 +47,7 @@ function mapClient(row: {
     phone: row.phone,
     branchId: row.branch_id,
     createdAt: new Date(row.created_at).getTime(),
+    participatesInBonus: row.participates_in_bonus ?? true,
   }
 }
 
@@ -84,10 +91,20 @@ export async function getServices(): Promise<Service[]> {
   return (data ?? []).map(mapService)
 }
 
-export async function addService(name: string, price: number, countsTowardFree = true) {
+export async function addService(
+  name: string,
+  price: number,
+  countsTowardFree = true,
+  allowCustomPrice = false,
+) {
   const { error } = await supabase
     .from("services")
-    .insert({ name, price, counts_toward_free: countsTowardFree })
+    .insert({
+      name,
+      price,
+      counts_toward_free: countsTowardFree,
+      allow_custom_price: allowCustomPrice,
+    })
   throwIf(error)
 }
 
@@ -96,10 +113,16 @@ export async function updateService(
   name: string,
   price: number,
   countsTowardFree: boolean,
+  allowCustomPrice: boolean,
 ) {
   const { error } = await supabase
     .from("services")
-    .update({ name, price, counts_toward_free: countsTowardFree })
+    .update({
+      name,
+      price,
+      counts_toward_free: countsTowardFree,
+      allow_custom_price: allowCustomPrice,
+    })
     .eq("id", id)
   throwIf(error)
 }
@@ -137,13 +160,41 @@ export async function removeEmployee(id: string) {
   throwIf(error)
 }
 
-export async function getPaymentMethods(): Promise<PaymentMethod[]> {
+async function fetchAllPaymentMethods(): Promise<PaymentMethod[]> {
   const { data, error } = await supabase.from("payment_methods").select("*").order("name")
   throwIf(error)
   return (data ?? []).map(mapPayment)
 }
 
+export { fetchAllPaymentMethods }
+
+export async function getPaymentMethods(): Promise<PaymentMethod[]> {
+  return visiblePaymentMethods(await fetchAllPaymentMethods())
+}
+
+/** Переводит визиты с СБП на «Наличные» и удаляет способ оплаты (нужны права admin). */
+export async function cleanupSbpPayments() {
+  const methods = await fetchAllPaymentMethods()
+  const cash = methods.find((m) => m.name === "Наличные")
+  const sbp = methods.filter((m) => isSbpPaymentName(m.name))
+  if (!cash || sbp.length === 0) return
+
+  for (const method of sbp) {
+    const { error: moveErr } = await supabase
+      .from("visits")
+      .update({ payment_method_id: cash.id })
+      .eq("payment_method_id", method.id)
+    throwIf(moveErr)
+
+    const { error: delErr } = await supabase.from("payment_methods").delete().eq("id", method.id)
+    throwIf(delErr)
+  }
+}
+
 export async function addPaymentMethod(name: string) {
+  if (isSbpPaymentName(name)) {
+    throw new Error("Способ оплаты «СБП / перевод» больше не используется — выбирайте «Наличные»")
+  }
   const { error } = await supabase.from("payment_methods").insert({ name })
   throwIf(error)
 }
@@ -158,7 +209,28 @@ export async function removePaymentMethod(id: string) {
   throwIf(error)
 }
 
+export async function ensureServiceClient(branchId: BranchId) {
+  const { data: existing, error: findErr } = await supabase
+    .from("clients")
+    .select("id")
+    .eq("branch_id", branchId)
+    .eq("phone", SERVICE_CLIENT_PHONE)
+    .maybeSingle()
+  throwIf(findErr)
+  if (existing) return
+
+  const { error } = await supabase.from("clients").insert({
+    name: SERVICE_CLIENT_NAME,
+    phone: SERVICE_CLIENT_PHONE,
+    branch_id: branchId,
+    participates_in_bonus: false,
+  })
+  if (error?.code === "23505") return
+  throwIf(error)
+}
+
 export async function getClients(branchId: BranchId): Promise<Client[]> {
+  await ensureServiceClient(branchId)
   const { data, error } = await supabase
     .from("clients")
     .select("*")
@@ -169,17 +241,48 @@ export async function getClients(branchId: BranchId): Promise<Client[]> {
 }
 
 export async function addClient(name: string, phone: string, branchId: BranchId) {
-  const normalized = phone.replace(/[^\d+]/g, "")
+  const normalized = normalizePhone(phone)
+  if (!isValidPhone(normalized)) {
+    throw new Error("Номер телефона должен начинаться с 8 и содержать 11 цифр")
+  }
+  if (normalized === SERVICE_CLIENT_PHONE) {
+    throw new Error("Этот номер зарезервирован. Для гостей используйте «Гость без регистрации»")
+  }
+
+  const { data: existing, error: findErr } = await supabase
+    .from("clients")
+    .select("id")
+    .eq("branch_id", branchId)
+    .eq("phone", normalized)
+    .maybeSingle()
+  throwIf(findErr)
+  if (existing) {
+    throw new Error("Клиент с таким номером уже зарегистрирован")
+  }
+
   const { data, error } = await supabase
     .from("clients")
     .insert({ name, phone: normalized, branch_id: branchId })
     .select("id")
     .single()
+  if (error?.code === "23505") {
+    throw new Error("Клиент с таким номером уже зарегистрирован")
+  }
   throwIf(error)
   return data!.id as string
 }
 
 export async function removeClient(id: string) {
+  const { data: client, error: findErr } = await supabase
+    .from("clients")
+    .select("phone, participates_in_bonus")
+    .eq("id", id)
+    .maybeSingle()
+  throwIf(findErr)
+  if (client && (client.phone === SERVICE_CLIENT_PHONE || client.participates_in_bonus === false)) {
+    throw new Error("Служебного клиента «Гость» нельзя удалить")
+  }
+
   const { error } = await supabase.from("clients").delete().eq("id", id)
   throwIf(error)
 }
@@ -210,6 +313,24 @@ export async function addVisit(
   throwIf(error)
 }
 
+export async function addVisits(
+  visits: Omit<Visit, "id" | "createdAt" | "branchId">[],
+  branchId: BranchId,
+) {
+  if (visits.length === 0) return
+  const rows = visits.map((visit) => ({
+    client_id: visit.clientId,
+    service_id: visit.serviceId,
+    employee_id: visit.employeeId,
+    payment_method_id: visit.paymentMethodId || null,
+    branch_id: branchId,
+    price: visit.price,
+    free: visit.free,
+  }))
+  const { error } = await supabase.from("visits").insert(rows)
+  throwIf(error)
+}
+
 export async function removeVisit(id: string) {
   const { error } = await supabase.from("visits").delete().eq("id", id)
   throwIf(error)
@@ -230,19 +351,23 @@ export async function getAllEmployees(): Promise<Employee[]> {
   return (data ?? []).map(mapEmployee)
 }
 
-export async function fetchUserRole(): Promise<{ role: AppRole; name: string }> {
+export async function fetchUserRole(userId?: string): Promise<{ role: AppRole; name: string }> {
   const { data: role, error } = await supabase.rpc("sync_my_profile")
   if (error) throw new Error(error.message)
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) throw new Error("Not authenticated")
+  let id = userId
+  if (!id) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+    id = user.id
+  }
 
   const { data: profile, error: profileErr } = await supabase
     .from("profiles")
     .select("name")
-    .eq("id", user.id)
+    .eq("id", id)
     .maybeSingle()
   if (profileErr) throw new Error(profileErr.message)
 

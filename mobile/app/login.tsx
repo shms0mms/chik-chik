@@ -19,6 +19,7 @@ export default function LoginScreen() {
   const { ready, user, login } = useAuth()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
 
@@ -67,14 +68,28 @@ export default function LoginScreen() {
             placeholderTextColor={colors.textMuted}
           />
           <Text style={styles.label}>Пароль</Text>
-          <TextInput
-            style={styles.input}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            placeholder="Введите пароль"
-            placeholderTextColor={colors.textMuted}
-          />
+          <View style={styles.passwordWrap}>
+            <TextInput
+              style={styles.passwordInput}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+              placeholder="Введите пароль"
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="none"
+            />
+            <Pressable
+              style={styles.eyeBtn}
+              onPress={() => setShowPassword((v) => !v)}
+              accessibilityLabel={showPassword ? "Скрыть пароль" : "Показать пароль"}
+            >
+              <Ionicons
+                name={showPassword ? "eye-off-outline" : "eye-outline"}
+                size={22}
+                color={colors.textMuted}
+              />
+            </Pressable>
+          </View>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Pressable
             style={[styles.btn, loading && styles.btnDisabled]}
@@ -88,12 +103,6 @@ export default function LoginScreen() {
             )}
           </Pressable>
         </View>
-
-        <Text style={styles.hint}>
-          {/* admin@chikchik.ru / admin123 · PIN: 56131{"\n\n"}
-          Если «неверный пароль» — в Supabase откройте Authentication → Providers → Email и
-          отключите «Confirm email», затем войдите снова. */}
-        </Text>
       </ScrollView>
     </KeyboardAvoidingView>
   )
@@ -134,6 +143,25 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     color: colors.text,
   },
+  passwordWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: colors.card,
+  },
+  passwordInput: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    fontSize: 16,
+    color: colors.text,
+  },
+  eyeBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
   error: { color: colors.destructive, fontSize: 14, marginTop: 4 },
   btn: {
     marginTop: 16,
@@ -144,11 +172,4 @@ const styles = StyleSheet.create({
   },
   btnDisabled: { opacity: 0.6 },
   btnText: { color: colors.white, fontSize: 16, fontWeight: "700" },
-  hint: {
-    marginTop: 32,
-    textAlign: "center",
-    fontSize: 12,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
 })

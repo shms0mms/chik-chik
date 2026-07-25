@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react"
 import {
   ActivityIndicator,
   Pressable,
@@ -8,42 +9,67 @@ import {
   View,
 } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
-import { router } from "expo-router"
 import { SafeAreaView } from "react-native-safe-area-context"
 import { AppHeader } from "@/components/AppHeader"
+import { VisitBreakdownModal } from "@/components/VisitBreakdownModal"
+import { RevenueBreakdownModal } from "@/components/RevenueBreakdownModal"
 import { useAuth } from "@/lib/auth"
 import { useStore } from "@/lib/store"
-import { formatMoney, formatPhone, isSameDay, isTablet } from "@/lib/utils"
+import { computeEmployeeStats, computePaymentTotals } from "@/lib/visit-stats"
+import { formatMoney, isSameDay, isTablet } from "@/lib/utils"
 import { colors } from "@/lib/theme"
+
+type BreakdownKind = "all" | "free" | null
 
 export default function HomeScreen() {
   const { branchId } = useAuth()
   const store = useStore()
   const { width } = useWindowDimensions()
   const tablet = isTablet(width)
+  const [breakdown, setBreakdown] = useState<BreakdownKind>(null)
+  const [revenueOpen, setRevenueOpen] = useState(false)
+  const [selectedEmployee, setSelectedEmployee] = useState<{ id: string; name: string } | null>(
+    null,
+  )
+
+  const todayVisits = store.visits.filter((v) => isSameDay(v.createdAt))
+  const paidToday = todayVisits.filter((v) => !v.free)
+  const todayRevenue = paidToday.reduce((s, v) => s + v.price, 0)
+  const freeToday = todayVisits.filter((v) => v.free)
+
+  const todayPaymentTotals = computePaymentTotals(
+    store.visits,
+    store.paymentMethods,
+    (v) => isSameDay(v.createdAt),
+  )
+
+  const breakdownVisits = useMemo(() => {
+    if (breakdown === "free") return freeToday
+    if (breakdown === "all") return todayVisits
+    return []
+  }, [breakdown, todayVisits, freeToday])
+
+  const employeeVisits = useMemo(() => {
+    if (!selectedEmployee) return []
+    return todayVisits.filter((v) => v.employeeId === selectedEmployee.id)
+  }, [selectedEmployee, todayVisits])
 
   if (!branchId) return null
 
-  const todayVisits = store.visits.filter((v) => isSameDay(v.createdAt))
-  const todayRevenue = todayVisits.filter((v) => !v.free).reduce((s, v) => s + v.price, 0)
-  const freeToday = todayVisits.filter((v) => v.free).length
+  const perEmployee = computeEmployeeStats(
+    store.visits,
+    store.employees,
+    store.paymentMethods,
+    (v) => isSameDay(v.createdAt),
+  )
+  const maxEmp = Math.max(1, ...perEmployee.map((e) => e.totalCount))
 
-  const perEmployee = store.employees
-    .map((e) => ({
-      name: e.name,
-      count: store.visits.filter((v) => v.employeeId === e.id).length,
-    }))
-    .sort((a, b) => b.count - a.count)
-  const maxEmp = Math.max(1, ...perEmployee.map((e) => e.count))
-
-  const topClients = store.clients
-    .map((c) => ({
-      ...c,
-      count: store.visits.filter((v) => v.clientId === c.id).length,
-    }))
-    .filter((c) => c.count > 0)
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 5)
+  const breakdownTitle =
+    breakdown === "all"
+      ? "Все услуги за сегодня"
+      : breakdown === "free"
+        ? "Бесплатные услуги за сегодня"
+        : ""
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -57,74 +83,112 @@ export default function HomeScreen() {
         <ScrollView contentContainerStyle={[styles.content, tablet && styles.contentTablet]}>
           <Text style={styles.section}>Сегодня</Text>
           <View style={[styles.statsRow, tablet && styles.statsRowTablet]}>
-            <StatCard icon="cut-outline" label="Услуг" value={String(todayVisits.length)} />
-            <StatCard icon="wallet-outline" label="Выручка" value={formatMoney(todayRevenue)} />
-            <StatCard icon="gift-outline" label="Бесплатных" value={String(freeToday)} />
+            <StatCard
+              icon="cut-outline"
+              label="Услуг"
+              value={String(todayVisits.length)}
+              onPress={() => setBreakdown("all")}
+            />
+            <StatCard
+              icon="wallet-outline"
+              label="Выручка"
+              value={formatMoney(todayRevenue)}
+              onPress={() => setRevenueOpen(true)}
+            />
+            <StatCard
+              icon="gift-outline"
+              label="Бесплатных"
+              value={String(freeToday.length)}
+              onPress={() => setBreakdown("free")}
+            />
           </View>
 
-          <Text style={styles.section}>Услуги по мастерам</Text>
+          <Text style={styles.section}>Услуги по мастерам · сегодня</Text>
           <View style={styles.card}>
             {perEmployee.length === 0 ? (
               <Text style={styles.muted}>Нет мастеров</Text>
             ) : (
               perEmployee.map((e) => (
-                <View key={e.name} style={styles.barRow}>
+                <Pressable
+                  key={e.id}
+                  style={styles.barRow}
+                  onPress={() => setSelectedEmployee({ id: e.id, name: e.name })}
+                >
                   <View style={styles.barHeader}>
                     <Text style={styles.barName}>{e.name}</Text>
-                    <Text style={styles.muted}>{e.count}</Text>
+                    <Text style={styles.muted}>{e.totalCount}</Text>
                   </View>
                   <View style={styles.barTrack}>
-                    <View style={[styles.barFill, { width: `${(e.count / maxEmp) * 100}%` }]} />
+                    <View
+                      style={[styles.barFill, { width: `${(e.totalCount / maxEmp) * 100}%` }]}
+                    />
                   </View>
-                </View>
-              ))
-            )}
-          </View>
-
-          <Text style={styles.section}>Постоянные клиенты</Text>
-          <View style={styles.card}>
-            {topClients.length === 0 ? (
-              <View style={styles.empty}>
-                <Ionicons name="people-outline" size={32} color={colors.textMuted} />
-                <Text style={styles.muted}>Пока нет услуг</Text>
-                <Pressable style={styles.linkBtn} onPress={() => router.push("/(main)/clients")}>
-                  <Text style={styles.linkText}>Перейти к клиентам</Text>
+                  <Text style={styles.empDetail}>
+                    Платных: {e.paidCount} · Бесплатных: {e.freeCount}
+                  </Text>
+                  <Text style={styles.empDetail}>
+                    Наличка: {formatMoney(e.cashRevenue)} · Карта: {formatMoney(e.cardRevenue)}
+                  </Text>
                 </Pressable>
-              </View>
-            ) : (
-              topClients.map((c, i) => (
-                <View key={c.id} style={styles.clientRow}>
-                  <View style={styles.rank}>
-                    <Text style={styles.rankText}>{i + 1}</Text>
-                  </View>
-                  <View style={styles.clientInfo}>
-                    <Text style={styles.clientName}>{c.name || "Без имени"}</Text>
-                    <Text style={styles.muted}>{formatPhone(c.phone)}</Text>
-                  </View>
-                  <View style={styles.countBadge}>
-                    <Ionicons name="cut-outline" size={14} color={colors.primary} />
-                    <Text style={styles.countText}>{c.count}</Text>
-                  </View>
-                </View>
               ))
             )}
           </View>
         </ScrollView>
       )}
 
+      <VisitBreakdownModal
+        visible={breakdown !== null}
+        title={breakdownTitle}
+        visits={breakdownVisits}
+        onClose={() => setBreakdown(null)}
+      />
+
+      <RevenueBreakdownModal
+        visible={revenueOpen}
+        cashRevenue={todayPaymentTotals.cashRevenue}
+        cardRevenue={todayPaymentTotals.cardRevenue}
+        onClose={() => setRevenueOpen(false)}
+      />
+
+      <VisitBreakdownModal
+        visible={selectedEmployee !== null}
+        title={selectedEmployee ? `Услуги · ${selectedEmployee.name} · сегодня` : ""}
+        visits={employeeVisits}
+        onClose={() => setSelectedEmployee(null)}
+      />
     </SafeAreaView>
   )
 }
 
-function StatCard({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }) {
-  return (
-    <View style={styles.statCard}>
+function StatCard({
+  icon,
+  label,
+  value,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap
+  label: string
+  value: string
+  onPress?: () => void
+}) {
+  const content = (
+    <>
       <View style={styles.statIcon}>
         <Ionicons name={icon} size={20} color={colors.primary} />
       </View>
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.muted}>{label}</Text>
-    </View>
+    </>
+  )
+
+  if (!onPress) {
+    return <View style={styles.statCard}>{content}</View>
+  }
+
+  return (
+    <Pressable style={styles.statCard} onPress={onPress}>
+      {content}
+    </Pressable>
   )
 }
 
@@ -169,28 +233,5 @@ const styles = StyleSheet.create({
   barName: { fontWeight: "600", color: colors.text },
   barTrack: { height: 8, backgroundColor: colors.secondary, borderRadius: 4, overflow: "hidden" },
   barFill: { height: "100%", backgroundColor: colors.primary, borderRadius: 4 },
-  empty: { alignItems: "center", gap: 8, paddingVertical: 16 },
-  linkBtn: { marginTop: 4, padding: 8 },
-  linkText: { color: colors.primary, fontWeight: "600" },
-  clientRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  rank: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.secondary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rankText: { fontSize: 12, fontWeight: "700", color: colors.primary },
-  clientInfo: { flex: 1 },
-  clientName: { fontWeight: "600", color: colors.text },
-  countBadge: { flexDirection: "row", alignItems: "center", gap: 4 },
-  countText: { fontWeight: "700", color: colors.primary },
+  empDetail: { fontSize: 12, color: colors.textMuted },
 })

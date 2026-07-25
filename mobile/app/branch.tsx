@@ -1,15 +1,25 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { Redirect, router } from "expo-router"
+import { useEffect } from "react"
 import { useAuth } from "@/lib/auth"
-import { BRANCHES } from "@/lib/types"
+import { BRANCHES, barberBranchForEmail } from "@/lib/types"
 import { colors } from "@/lib/theme"
 
 export default function BranchScreen() {
   const { user, branchId, setBranch, logout } = useAuth()
 
+  useEffect(() => {
+    if (!user) return
+    const fixed = barberBranchForEmail(user.email)
+    if (fixed) {
+      void setBranch(fixed).then(() => router.replace("/(main)"))
+    }
+  }, [user, setBranch])
+
   if (!user) return <Redirect href="/login" />
   if (branchId) return <Redirect href="/(main)" />
+  if (barberBranchForEmail(user.email)) return null
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
